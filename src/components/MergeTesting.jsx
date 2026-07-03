@@ -70,6 +70,12 @@ function buildApiRecordFromBarDetail(bd) {
     fired:           bd.fired,
     direction:       bd.direction,
     current_d_pat:   bd.d_pat,
+    // NUTP / NDTP inputs — fired bar's JGD/JWD as current, plan bar's as prev
+    nutp_jgd:      bd.utp,
+    nutp_jwd:      bd.dtp,
+    nutp_prev_jgd: bd.prev_jgd,
+    nutp_prev_jwd: bd.prev_jwd,
+    nutp_d_pat:    bd.d_pat,
   };
 }
 

@@ -886,8 +886,12 @@ export const TradingPlanDiagram = ({ data, intrabarEvents }) => {
   const rcMiddleRows = calculateMiddleValueRows(data.rc.rows, FIB_LEVELS.length);
   const fcMiddleRows = calculateMiddleValueRows(data.fc.rows, FIB_LEVELS.length);
 
-  // Helper to render UTP/DTP price marker row
-  const renderPriceMarker = (marker, key) => {
+  const NUTP_CLASS = 'bg-blue-200 text-blue-900 font-bold';
+  const NDTP_CLASS = 'bg-purple-200 text-purple-900 font-bold';
+  const SL_CLASS   = 'bg-red-300 text-red-900 font-bold';
+
+  // Helper to render UTP/DTP/NUTP/NDTP/SL price marker row
+  const renderPriceMarker = (marker, key, colorClass = 'bg-yellow-200 text-yellow-900 font-bold') => {
     if (!marker?.price) return null;
 
     return (
@@ -897,7 +901,7 @@ export const TradingPlanDiagram = ({ data, intrabarEvents }) => {
           const isMarkerStart = marker.column >= 0 && colIdx === marker.column;
           const isMarkerEnd = marker.column >= 0 && colIdx === marker.column + 1;
 
-          // Skip the second yellow cell — it's merged via colSpan on the first
+          // Skip the second cell — it's merged via colSpan on the first
           if (isMarkerEnd) return null;
 
           return (
@@ -905,8 +909,8 @@ export const TradingPlanDiagram = ({ data, intrabarEvents }) => {
               key={`${key}-${colIdx}`}
               colSpan={isMarkerStart ? 2 : 1}
               className={`text-[11px] font-mono text-center p-1 ${
-                isMarkerStart ? 'bg-yellow-200 text-yellow-900 font-bold' :
-                (isCenter && colIdx === 0) ? 'bg-yellow-200 text-yellow-900 font-bold' : ''
+                isMarkerStart ? colorClass :
+                (isCenter && colIdx === 0) ? colorClass : ''
               }`}
             >
               {isMarkerStart || (isCenter && colIdx === 0)
@@ -1030,6 +1034,11 @@ export const TradingPlanDiagram = ({ data, intrabarEvents }) => {
               {data.dtp?.section === 'rc' && renderPriceMarker(data.dtp, 'dtp-rc')}
               {data.mdtp?.section === 'rc' && renderPriceMarker(data.mdtp, 'mdtp-rc')}
 
+              {/* ===== NUTP / NDTP / SL MARKERS (RC section — batch merge only) ===== */}
+              {data.nutp?.section === 'rc'     && renderPriceMarker(data.nutp,     'nutp-rc',  NUTP_CLASS)}
+              {data.ndtp?.section === 'rc'     && renderPriceMarker(data.ndtp,     'ndtp-rc',  NDTP_CLASS)}
+              {data.stoploss?.section === 'rc' && renderPriceMarker(data.stoploss, 'sl-rc',    SL_CLASS)}
+
               {/* ===== SPACER ROW AFTER RC ===== */}
               <tr>
                 <td colSpan={9} className="h-10" style={{ background: 'rgba(255,255,255,0.04)' }} />
@@ -1040,6 +1049,11 @@ export const TradingPlanDiagram = ({ data, intrabarEvents }) => {
               {data.mutp?.section === 'center' && renderPriceMarker(data.mutp, 'mutp-center')}
               {data.dtp?.section === 'center' && renderPriceMarker(data.dtp, 'dtp-center')}
               {data.mdtp?.section === 'center' && renderPriceMarker(data.mdtp, 'mdtp-center')}
+
+              {/* ===== NUTP / NDTP / SL MARKERS (center — batch merge only) ===== */}
+              {data.nutp?.section === 'center'     && renderPriceMarker(data.nutp,     'nutp-center', NUTP_CLASS)}
+              {data.ndtp?.section === 'center'     && renderPriceMarker(data.ndtp,     'ndtp-center', NDTP_CLASS)}
+              {data.stoploss?.section === 'center' && renderPriceMarker(data.stoploss, 'sl-center',   SL_CLASS)}
 
               {/* ===== MIDDLE REFERENCE SECTION ===== */}
               {/* Three compact panels on one centered row: ABS-RANGE/BUFFER/PREV CLOSE, the new
@@ -1214,6 +1228,11 @@ export const TradingPlanDiagram = ({ data, intrabarEvents }) => {
               {/* ===== DTP/MDTP MARKERS (below FC if in FC section) ===== */}
               {data.dtp?.section === 'fc' && renderPriceMarker(data.dtp, 'dtp-fc')}
               {data.mdtp?.section === 'fc' && renderPriceMarker(data.mdtp, 'mdtp-fc')}
+
+              {/* ===== NUTP / NDTP / SL MARKERS (FC section — batch merge only) ===== */}
+              {data.nutp?.section === 'fc'     && renderPriceMarker(data.nutp,     'nutp-fc', NUTP_CLASS)}
+              {data.ndtp?.section === 'fc'     && renderPriceMarker(data.ndtp,     'ndtp-fc', NDTP_CLASS)}
+              {data.stoploss?.section === 'fc' && renderPriceMarker(data.stoploss, 'sl-fc',   SL_CLASS)}
             </tbody>
           </table>
         </div>

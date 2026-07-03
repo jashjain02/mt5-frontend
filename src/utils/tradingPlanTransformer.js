@@ -110,6 +110,121 @@ export const transformApiDataToTradingPlan = (apiRecord) => {
     }
   ];
 
+  // ── Named marker objects (extracted so stoploss can reference them) ──────────
+  const utpObj = (() => {
+    const rl = apiRecord.reference_levels || {};
+    const price = apiRecord.d_pat === '3+1' ? (rl.col3_r1 ?? null) : (rl.col2_r1 ?? null);
+    const position = findPricePosition(price, rcRows, fcRows);
+    if (price !== null) {
+      console.log(`UTP (${price}) in ${position.section} section, column ${position.column}, between ${position.betweenLevels?.join(' and ') || 'N/A'}`);
+    }
+    return { price, ...position, label: 'UTP' };
+  })();
+
+  const dtpObj = (() => {
+    const price = apiRecord.reference_levels?.bdpwdp_r2 ?? null;
+    const position = findPricePosition(price, rcRows, fcRows);
+    if (price !== null) {
+      console.log(`DTP (${price}) in ${position.section} section, column ${position.column}, between ${position.betweenLevels?.join(' and ') || 'N/A'}`);
+    }
+    return { price, ...position, label: 'DTP' };
+  })();
+
+  const mutpObj = (() => {
+    const dPat = apiRecord.d_pat;
+    if (dPat === '2+1' || dPat === '3+1') {
+      const price = apiRecord.reference_levels?.bdpwdp_r1 ?? null;
+      const position = findPricePosition(price, rcRows, fcRows);
+      return { price, ...position, label: 'MUTP' };
+    }
+    return null;
+  })();
+
+  const mdtpObj = (() => {
+    const dPat = apiRecord.d_pat;
+    if (dPat === '2+2') {
+      const price = apiRecord.reference_levels?.col2_r2 ?? null;
+      const position = findPricePosition(price, rcRows, fcRows);
+      return { price, ...position, label: 'MDTP' };
+    }
+    return null;
+  })();
+
+  // ── NUTP / NDTP / Stoploss (batch merge testing only — when a rule fired) ──
+  const computeNutpPrice = (jgd, jwd, prevJgd, prevJwd, dPat) => {
+    const vals4 = [jgd, prevJgd, jwd, prevJwd].filter(v => v != null);
+    const vals2 = [jgd, prevJgd].filter(v => v != null);
+    if (dPat === '3+1') return prevJgd ?? null;
+    if (dPat === '2+1') return vals2.length ? Math.max(...vals2) : null;
+    return vals4.length ? Math.max(...vals4) : null;
+  };
+
+  const computeNdtpPrice = (jgd, jwd, prevJgd, prevJwd) => {
+    const vals = [jgd, prevJgd, jwd, prevJwd].filter(v => v != null);
+    return vals.length ? Math.min(...vals) : null;
+  };
+
+  const nutpObj = (() => {
+    if (apiRecord.fired === undefined || !apiRecord.fired) return null;
+    const price = computeNutpPrice(
+      apiRecord.nutp_jgd, apiRecord.nutp_jwd,
+      apiRecord.nutp_prev_jgd, apiRecord.nutp_prev_jwd,
+      apiRecord.nutp_d_pat
+    );
+    if (price == null) return null;
+    return { price, ...findPricePosition(price, rcRows, fcRows), label: 'NUTP' };
+  })();
+
+  const ndtpObj = (() => {
+    if (apiRecord.fired === undefined || !apiRecord.fired) return null;
+    const price = computeNdtpPrice(
+      apiRecord.nutp_jgd, apiRecord.nutp_jwd,
+      apiRecord.nutp_prev_jgd, apiRecord.nutp_prev_jwd
+    );
+    if (price == null) return null;
+    return { price, ...findPricePosition(price, rcRows, fcRows), label: 'NDTP' };
+  })();
+
+  const stoplossObj = (() => {
+    if (!nutpObj && !ndtpObj) return null;
+    const action = apiRecord.direction === 'ABOVE' ? 'BUY'
+                 : apiRecord.direction === 'BELOW' ? 'SELL'
+                 : null;
+    if (!action) return null;
+
+    if (action === 'BUY') {
+      // NDTP in FC: use floor station (column+1) TVLS
+      // NDTP in center: use highest FC station (column 0, 14.60%) TVLS
+      const tvls = ndtpObj?.section === 'fc' && ndtpObj.column >= 0
+        ? (fcRows[2]?.values[ndtpObj.column + 1] ?? null)
+        : ndtpObj?.section === 'center'
+          ? (fcRows[2]?.values[0] ?? null)
+          : null;
+      const newLow = apiRecord.new_low_target ?? null;
+      const slPrice = (tvls != null && newLow != null) ? Math.min(tvls, newLow)
+                    : (tvls ?? newLow);
+      if (slPrice == null) return null;
+      return { price: slPrice, ...findPricePosition(slPrice, rcRows, fcRows), label: 'SL' };
+    }
+
+    if (action === 'SELL') {
+      // NUTP in RC: use ceiling station (column+1) TVHS
+      // NUTP in center: use lowest RC station (column 0, 14.60%) TVHS
+      const tvhs = nutpObj?.section === 'rc' && nutpObj.column >= 0
+        ? (rcRows[0]?.values[nutpObj.column + 1] ?? null)
+        : nutpObj?.section === 'center'
+          ? (rcRows[0]?.values[0] ?? null)
+          : null;
+      const newHigh = apiRecord.new_high_target ?? null;
+      const slPrice = (tvhs != null && newHigh != null) ? Math.max(tvhs, newHigh)
+                    : (tvhs ?? newHigh);
+      if (slPrice == null) return null;
+      return { price: slPrice, ...findPricePosition(slPrice, rcRows, fcRows), label: 'SL' };
+    }
+
+    return null;
+  })();
+
   return {
     symbol: 'XAUUSD',
     timeframe: apiRecord.timeframe || 'H1',
@@ -178,48 +293,15 @@ export const transformApiDataToTradingPlan = (apiRecord) => {
     // Falling Channel
     fc: { rows: fcRows },
 
-    // UTP position — pattern column row 1 (col2_r1 for 2+1/2+2, col3_r1 for 3+1)
-    utp: (() => {
-      const rl = apiRecord.reference_levels || {};
-      const price = apiRecord.d_pat === '3+1' ? (rl.col3_r1 ?? null) : (rl.col2_r1 ?? null);
-      const position = findPricePosition(price, rcRows, fcRows);
-      if (price !== null) {
-        console.log(`UTP (${price}) in ${position.section} section, column ${position.column}, between ${position.betweenLevels?.join(' and ') || 'N/A'}`);
-      }
-      return { price, ...position, label: 'UTP' };
-    })(),
+    utp:  utpObj,
+    dtp:  dtpObj,
+    mutp: mutpObj,
+    mdtp: mdtpObj,
 
-    // DTP position — BDP-WDP row 2 (bdpwdp_r2)
-    dtp: (() => {
-      const price = apiRecord.reference_levels?.bdpwdp_r2 ?? null;
-      const position = findPricePosition(price, rcRows, fcRows);
-      if (price !== null) {
-        console.log(`DTP (${price}) in ${position.section} section, column ${position.column}, between ${position.betweenLevels?.join(' and ') || 'N/A'}`);
-      }
-      return { price, ...position, label: 'DTP' };
-    })(),
-
-    // MUTP — BDP-WDP row 1 (bdpwdp_r1), shown for "2+1" and "3+1"
-    mutp: (() => {
-      const dPat = apiRecord.d_pat;
-      if (dPat === '2+1' || dPat === '3+1') {
-        const price = apiRecord.reference_levels?.bdpwdp_r1 ?? null;
-        const position = findPricePosition(price, rcRows, fcRows);
-        return { price, ...position, label: 'MUTP' };
-      }
-      return null;
-    })(),
-
-    // MDTP — pattern column row 2 (col2_r2), shown for "2+2"
-    mdtp: (() => {
-      const dPat = apiRecord.d_pat;
-      if (dPat === '2+2') {
-        const price = apiRecord.reference_levels?.col2_r2 ?? null;
-        const position = findPricePosition(price, rcRows, fcRows);
-        return { price, ...position, label: 'MDTP' };
-      }
-      return null;
-    })(),
+    // Batch merge only — null in live/historical mode
+    nutp:     nutpObj,
+    ndtp:     ndtpObj,
+    stoploss: stoplossObj,
 
     // Reference levels - layout varies by d_pat pattern, values pre-computed by backend
     referenceLevels: (() => {
