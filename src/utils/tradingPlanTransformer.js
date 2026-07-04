@@ -166,6 +166,7 @@ export const transformApiDataToTradingPlan = (apiRecord) => {
 
   const nutpObj = (() => {
     if (apiRecord.fired === undefined || !apiRecord.fired) return null;
+    if ([3, 6, 8].includes(apiRecord.rule_order)) return null;
     const price = computeNutpPrice(
       apiRecord.nutp_jgd, apiRecord.nutp_jwd,
       apiRecord.nutp_prev_jgd, apiRecord.nutp_prev_jwd,
@@ -177,6 +178,7 @@ export const transformApiDataToTradingPlan = (apiRecord) => {
 
   const ndtpObj = (() => {
     if (apiRecord.fired === undefined || !apiRecord.fired) return null;
+    if ([3, 6, 8].includes(apiRecord.rule_order)) return null;
     const price = computeNdtpPrice(
       apiRecord.nutp_jgd, apiRecord.nutp_jwd,
       apiRecord.nutp_prev_jgd, apiRecord.nutp_prev_jwd
@@ -258,6 +260,7 @@ export const transformApiDataToTradingPlan = (apiRecord) => {
       newLow: apiRecord.new_low_target,
       action: apiRecord.fired === undefined ? null
         : !apiRecord.fired ? 'MERGED'
+        : [3, 6, 8].includes(apiRecord.rule_order) ? 'HOLD'
         : apiRecord.direction === 'ABOVE' ? 'BUY'
         : apiRecord.direction === 'BELOW' ? 'SELL'
         : 'HOLD',

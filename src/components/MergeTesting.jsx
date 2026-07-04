@@ -69,6 +69,7 @@ function buildApiRecordFromBarDetail(bd) {
     new_low_target:  bd.new_low_target,
     fired:           bd.fired,
     direction:       bd.direction,
+    rule_order:      bd.rule_no ?? null,
     current_d_pat:   bd.d_pat,
     // NUTP / NDTP inputs — fired bar's JGD/JWD as current, plan bar's as prev
     nutp_jgd:      bd.utp,
