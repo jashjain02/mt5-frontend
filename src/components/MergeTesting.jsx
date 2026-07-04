@@ -18,7 +18,7 @@ function buildApiRecordFromBarDetail(bd) {
   if (!bd) return null;
   return {
     timestamp_broker_formatted: bd.plan_bar_ts,
-    high: null, low: null,
+    high: bd.high ?? null, low: bd.low ?? null,
     close: bd.prev_close,
     open: null,
     atr: null, range: null,

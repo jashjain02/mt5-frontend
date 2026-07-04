@@ -1128,7 +1128,11 @@ export const TradingPlanDiagram = ({ data, intrabarEvents }) => {
                         <tr>
                           <td
                             className={`text-[13px] font-mono font-bold text-center px-3 py-1.5 ${
-                              intrabarEvents?.first_event === 'NH'
+                              (intrabarEvents?.first_event === 'NH' ||
+                                (intrabarEvents?.first_event == null &&
+                                 data.marketData?.high != null &&
+                                 data.actionPanel?.newHigh != null &&
+                                 data.marketData.high >= data.actionPanel.newHigh))
                                 ? 'bg-red-200 text-red-800 ring-2 ring-red-500'
                                 : 'bg-green-100 text-green-900'
                             }`}
@@ -1137,7 +1141,11 @@ export const TradingPlanDiagram = ({ data, intrabarEvents }) => {
                           </td>
                           <td
                             className={`text-[13px] font-mono font-bold text-center px-3 py-1.5 ${
-                              intrabarEvents?.first_event === 'NL'
+                              (intrabarEvents?.first_event === 'NL' ||
+                                (intrabarEvents?.first_event == null &&
+                                 data.marketData?.low != null &&
+                                 data.actionPanel?.newLow != null &&
+                                 data.marketData.low <= data.actionPanel.newLow))
                                 ? 'bg-red-200 text-red-800 ring-2 ring-red-500'
                                 : 'bg-green-100 text-green-900'
                             }`}
