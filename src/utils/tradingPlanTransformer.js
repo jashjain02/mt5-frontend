@@ -165,6 +165,14 @@ export const transformApiDataToTradingPlan = (apiRecord) => {
   };
 
   const nutpObj = (() => {
+    // Double action: prefer the backend's M1-first-fire-instant computation
+    // (batch_merge_service.py / double_action_service.py) over re-deriving
+    // from bar-close values here — the backend has sub-bar precision this
+    // client-side path can't reproduce.
+    if (apiRecord.double_action && apiRecord.nutp_price_override != null) {
+      const price = apiRecord.nutp_price_override;
+      return { price, ...findPricePosition(price, rcRows, fcRows), label: 'NUTP' };
+    }
     if (apiRecord.fired === undefined || !apiRecord.fired) return null;
     if ([3, 6, 8].includes(apiRecord.rule_order)) return null;
     const price = computeNutpPrice(
@@ -177,6 +185,10 @@ export const transformApiDataToTradingPlan = (apiRecord) => {
   })();
 
   const ndtpObj = (() => {
+    if (apiRecord.double_action && apiRecord.ndtp_price_override != null) {
+      const price = apiRecord.ndtp_price_override;
+      return { price, ...findPricePosition(price, rcRows, fcRows), label: 'NDTP' };
+    }
     if (apiRecord.fired === undefined || !apiRecord.fired) return null;
     if ([3, 6, 8].includes(apiRecord.rule_order)) return null;
     const price = computeNdtpPrice(
@@ -188,6 +200,10 @@ export const transformApiDataToTradingPlan = (apiRecord) => {
   })();
 
   const stoplossObj = (() => {
+    if (apiRecord.double_action && apiRecord.sl_price_override != null) {
+      const price = apiRecord.sl_price_override;
+      return { price, ...findPricePosition(price, rcRows, fcRows), label: 'SL' };
+    }
     if (!nutpObj && !ndtpObj) return null;
     const action = apiRecord.direction === 'ABOVE' ? 'BUY'
                  : apiRecord.direction === 'BELOW' ? 'SELL'
@@ -266,6 +282,16 @@ export const transformApiDataToTradingPlan = (apiRecord) => {
         : 'HOLD',
       dPat: apiRecord.current_d_pat ?? null,
     },
+
+    // Double action — an intrabar reversal fired a second, opposite action
+    // within the same bar (see double_action_service.py). null when this bar
+    // only had a single action (or none).
+    doubleAction: apiRecord.double_action ? {
+      firstAction:  apiRecord.first_direction === 'ABOVE' ? 'BUY' : apiRecord.first_direction === 'BELOW' ? 'SELL' : null,
+      firstTs:      apiRecord.first_action_ts ?? null,
+      secondAction: apiRecord.second_direction === 'ABOVE' ? 'BUY' : apiRecord.second_direction === 'BELOW' ? 'SELL' : null,
+      secondTs:     apiRecord.second_action_ts ?? null,
+    } : null,
 
     // Whether this is a forming (open) bar or a completed bar
     isForming: apiRecord.is_forming || false,

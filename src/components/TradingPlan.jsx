@@ -1161,7 +1161,20 @@ export const TradingPlanDiagram = ({ data, intrabarEvents }) => {
                               'text-green-900'
                             }`}
                           >
-                            {data.actionPanel?.action || '-'}
+                            {data.doubleAction ? (
+                              <div className="flex flex-col items-center gap-0.5">
+                                <span className="text-[10px] font-semibold tracking-wide text-gray-600">DOUBLE ACTION</span>
+                                <span className="flex items-center gap-1">
+                                  <span className={data.doubleAction.firstAction === 'BUY' ? 'text-emerald-700' : 'text-red-700'}>
+                                    {data.doubleAction.firstAction || '-'}
+                                  </span>
+                                  <span className="text-gray-500">&rarr;</span>
+                                  <span className={data.doubleAction.secondAction === 'BUY' ? 'text-emerald-700' : 'text-red-700'}>
+                                    {data.doubleAction.secondAction || '-'}
+                                  </span>
+                                </span>
+                              </div>
+                            ) : (data.actionPanel?.action || '-')}
                           </td>
                           <td className="bg-green-100 text-[13px] font-mono font-bold text-center px-3 py-1.5 text-green-900">
                             {data.actionPanel?.dPat || '-'}

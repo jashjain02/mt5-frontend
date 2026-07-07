@@ -68,6 +68,9 @@ function buildApiRecordFromBarDetail(bd) {
     new_high_target: bd.new_high_target,
     new_low_target:  bd.new_low_target,
     fired:           bd.fired,
+    // direction/rule_order stay the row's primary (FINAL) action — the second
+    // action when double_action fired, same as everywhere else in the UI —
+    // the timeline below (first_direction/second_direction) shows both.
     direction:       bd.direction,
     rule_order:      bd.rule_no ?? null,
     current_d_pat:   bd.d_pat,
@@ -77,6 +80,17 @@ function buildApiRecordFromBarDetail(bd) {
     nutp_prev_jgd: bd.prev_jgd,
     nutp_prev_jwd: bd.prev_jwd,
     nutp_d_pat:    bd.d_pat,
+    // Double action — backend-computed at the M1 first-fire instant (more precise
+    // than the bar-close-only client-side NUTP/NDTP/SL derivation below); see
+    // tradingPlanTransformer.js, which prefers these when present.
+    double_action:        bd.double_action ?? false,
+    nutp_price_override:  bd.nutp_price ?? null,
+    ndtp_price_override:  bd.ndtp_price ?? null,
+    sl_price_override:    bd.sl_price ?? null,
+    first_direction:      bd.first_direction ?? null,
+    first_action_ts:      bd.first_action_ts ?? null,
+    second_action_ts:     bd.second_action_ts ?? null,
+    second_direction:     bd.double_action ? bd.direction : null,
   };
 }
 
@@ -978,7 +992,27 @@ export default function MergeTesting() {
                           <td className="px-3 py-2 font-mono text-xs text-gray-300">{fmtNum(row.jgd)}</td>
                           <td className="px-3 py-2 font-mono text-xs text-gray-300">{fmtNum(row.jwd)}</td>
                           <td className="px-3 py-2 text-center">
-                            {hasAction ? (
+                            {row.double_action ? (
+                              <span
+                                title={`${row.first_action_description || ''} → ${row.matched_exc_desc || row.action_description || ''}`}
+                                className="inline-flex flex-col items-center gap-0.5 cursor-default"
+                              >
+                                <span className="inline-flex items-center gap-1">
+                                  <span className="px-1.5 py-0.5 rounded text-xs font-bold text-emerald-300" style={{ background: 'rgba(16,185,129,0.18)' }}>
+                                    C{row.first_action_condition_no}
+                                  </span>
+                                  <span className="text-gray-500 text-xs">&rarr;</span>
+                                  <span className="px-1.5 py-0.5 rounded text-xs font-bold text-blue-300" style={{ background: 'rgba(59,130,246,0.18)' }}>
+                                    C{row.action_condition_no}
+                                  </span>
+                                </span>
+                                {row.triggered_path && (
+                                  <span className="px-1 py-0 rounded text-[10px] font-semibold text-violet-300" style={{ background: 'rgba(139,92,246,0.18)' }}>
+                                    {row.first_triggered_path} &rarr; {row.triggered_path}
+                                  </span>
+                                )}
+                              </span>
+                            ) : hasAction ? (
                               <span
                                 title={row.matched_exc_desc || row.action_description || undefined}
                                 className="inline-flex flex-col items-center gap-0.5 cursor-default"
@@ -1076,9 +1110,24 @@ export default function MergeTesting() {
                                           <td className="pr-3 py-1 text-center">{chk(nhOk)}</td>
                                           <td className="pr-3 py-1 font-mono text-indigo-400">{bd.utp_trigger || bd.dtp_trigger || '—'}</td>
 
-                                          <td className="pr-3 py-1 text-center">{fired ? <span className="px-1.5 py-0.5 rounded text-blue-300 font-bold" style={{ background: 'rgba(59,130,246,0.18)' }}>C{bd.rule_no}</span> : <span className="text-gray-600">—</span>}</td>
+                                          <td className="pr-3 py-1 text-center">
+                                            {bd.double_action ? (
+                                              <span className="inline-flex items-center gap-1" title={`Double action: C${bd.first_rule_no} → C${bd.second_rule_no}`}>
+                                                <span className="px-1.5 py-0.5 rounded text-emerald-300 font-bold" style={{ background: 'rgba(16,185,129,0.18)' }}>C{bd.first_rule_no}</span>
+                                                <span className="text-gray-500">&rarr;</span>
+                                                <span className="px-1.5 py-0.5 rounded text-blue-300 font-bold" style={{ background: 'rgba(59,130,246,0.18)' }}>C{bd.second_rule_no}</span>
+                                              </span>
+                                            ) : fired ? (
+                                              <span className="px-1.5 py-0.5 rounded text-blue-300 font-bold" style={{ background: 'rgba(59,130,246,0.18)' }}>C{bd.rule_no}</span>
+                                            ) : <span className="text-gray-600">—</span>}
+                                          </td>
                                           <td className="pr-3 py-1">
-                                            {fired && Array.isArray(bd.branches) && bd.branches.length > 0 ? (
+                                            {bd.double_action ? (
+                                              <span className="flex flex-col gap-0.5" title={`First: ${bd.first_triggered_path ?? '—'} → Second: ${bd.triggered_path ?? '—'}`}>
+                                                <span className="whitespace-nowrap text-emerald-400 font-semibold">1st: {bd.first_triggered_path ?? '—'}</span>
+                                                <span className="whitespace-nowrap text-blue-400 font-semibold">2nd: {bd.triggered_path ?? '—'}</span>
+                                              </span>
+                                            ) : fired && Array.isArray(bd.branches) && bd.branches.length > 0 ? (
                                               <span className="flex flex-col gap-0.5" title={`Triggered Path: ${bd.triggered_path ?? '—'}`}>
                                                 {bd.branches.map((b, brIdx) => (
                                                   <span key={brIdx} className={`whitespace-nowrap ${b.passed ? 'text-emerald-400 font-semibold' : 'text-gray-500'}`}>
