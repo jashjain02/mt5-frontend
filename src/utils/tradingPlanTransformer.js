@@ -281,6 +281,14 @@ export const transformApiDataToTradingPlan = (apiRecord) => {
         : apiRecord.direction === 'BELOW' ? 'SELL'
         : 'HOLD',
       dPat: apiRecord.current_d_pat ?? null,
+      // Condition sequencing (batch merge testing only) — achievement rank
+      // (1=red/1st, 2=yellow/2nd, 3=green/3rd, null=unmet) for whichever of
+      // NEW HIGH/NEW LOW applies (per apiRecord.direction) and for D_PAT;
+      // triggerPrice is the price recorded on whichever condition completed
+      // the set (see condition_sequence_service.py / double_action_service.py).
+      newExtremeRank: apiRecord.new_extreme_rank ?? null,
+      dPatRank: apiRecord.d_pat_rank ?? null,
+      triggerPrice: apiRecord.trigger_price ?? null,
     },
 
     // Double action — an intrabar reversal fired a second, opposite action

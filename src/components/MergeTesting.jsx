@@ -16,6 +16,23 @@ import { transformApiDataToTradingPlan } from '../utils/tradingPlanTransformer';
 // individually-stored row whenever that bar was itself part of a merge chain.
 function buildApiRecordFromBarDetail(bd) {
   if (!bd) return null;
+
+  // Condition sequencing — which rule's breakdown to reflect on the Trading
+  // Plan diagram: the one that actually fired on this bar (see
+  // condition_sequence_service.py / double_action_service.py). A double-action
+  // bar uses the reversal's 2-condition second_condition_sequence instead
+  // (no d_pat tracking there); a bar that never fired has neither.
+  const seqEntry = !bd.double_action && bd.condition_sequence
+    ? Object.values(bd.condition_sequence).find(r => r.rule_order === bd.rule_no) ?? null
+    : null;
+  const newExtremeRank = bd.double_action
+    ? bd.second_condition_sequence?.new_extreme?.rank ?? null
+    : seqEntry?.conditions?.new_extreme?.rank ?? null;
+  const dPatRank = bd.double_action ? null : (seqEntry?.conditions?.d_pat?.rank ?? null);
+  const triggerPrice = bd.double_action
+    ? bd.second_condition_sequence?.trigger_price ?? null
+    : seqEntry?.trigger_price ?? null;
+
   return {
     timestamp_broker_formatted: bd.plan_bar_ts,
     high: bd.high ?? null, low: bd.low ?? null,
@@ -91,6 +108,12 @@ function buildApiRecordFromBarDetail(bd) {
     first_action_ts:      bd.first_action_ts ?? null,
     second_action_ts:     bd.second_action_ts ?? null,
     second_direction:     bd.double_action ? bd.direction : null,
+    // Condition sequencing — achievement rank (1/2/3, red/yellow/green) for
+    // the NEW HIGH/NEW LOW and D_PAT cells, plus the TRIGGER price (the price
+    // recorded on whichever condition completed the set).
+    new_extreme_rank: newExtremeRank,
+    d_pat_rank:       dPatRank,
+    trigger_price:    triggerPrice,
   };
 }
 

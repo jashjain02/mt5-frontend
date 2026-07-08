@@ -692,6 +692,15 @@ const formatPrice = (price) => {
   return price.toFixed(2);
 };
 
+// Condition-sequencing achievement-order highlight (Merge Testing only) —
+// 1st achieved = red, 2nd = yellow, 3rd (completes the set, fires the rule) = green.
+// See condition_sequence_service.py / double_action_service.py.
+const RANK_CLASS = {
+  1: 'bg-red-200 text-red-800 ring-2 ring-red-500',
+  2: 'bg-yellow-200 text-yellow-900 ring-2 ring-yellow-500',
+  3: 'bg-emerald-200 text-emerald-900 ring-2 ring-emerald-500',
+};
+
 const glassStyleShared = {
   background: 'rgba(255,255,255,0.04)',
   backdropFilter: 'blur(10px)',
@@ -1083,7 +1092,7 @@ export const TradingPlanDiagram = ({ data, intrabarEvents }) => {
                       </tbody>
                     </table>
 
-                    {/* NEW HIGH / NEW LOW / ACTION / D_PAT — compact 4-column panel */}
+                    {/* NEW HIGH / TRIGGER / NEW LOW / ACTION / D_PAT — compact 5-column panel */}
                     <table style={{ borderCollapse: 'collapse' }}>
                       <tbody>
                         {/* Intrabar (M1) info row — only the D_PAT column carries the last
@@ -1121,6 +1130,7 @@ export const TradingPlanDiagram = ({ data, intrabarEvents }) => {
                         </tr>
                         <tr>
                           <td className="bg-green-300 text-[12px] font-bold text-gray-900 px-3 py-1.5 text-center whitespace-nowrap">NEW HIGH</td>
+                          <td className="bg-green-300 text-[12px] font-bold text-gray-900 px-3 py-1.5 text-center whitespace-nowrap">TRIGGER</td>
                           <td className="bg-green-300 text-[12px] font-bold text-gray-900 px-3 py-1.5 text-center whitespace-nowrap">NEW LOW</td>
                           <td className="bg-green-300 text-[12px] font-bold text-gray-900 px-3 py-1.5 text-center whitespace-nowrap">ACTION</td>
                           <td className="bg-green-300 text-[12px] font-bold text-gray-900 px-3 py-1.5 text-center whitespace-nowrap">D_PAT</td>
@@ -1128,26 +1138,35 @@ export const TradingPlanDiagram = ({ data, intrabarEvents }) => {
                         <tr>
                           <td
                             className={`text-[13px] font-mono font-bold text-center px-3 py-1.5 ${
-                              (intrabarEvents?.first_event === 'NH' ||
-                                (intrabarEvents?.first_event == null &&
-                                 data.marketData?.high != null &&
-                                 data.actionPanel?.newHigh != null &&
-                                 data.marketData.high >= data.actionPanel.newHigh))
-                                ? 'bg-red-200 text-red-800 ring-2 ring-red-500'
-                                : 'bg-green-100 text-green-900'
+                              data.actionPanel?.action === 'BUY' && data.actionPanel?.newExtremeRank != null
+                                ? RANK_CLASS[data.actionPanel.newExtremeRank]
+                                : (intrabarEvents?.first_event === 'NH' ||
+                                  (intrabarEvents?.first_event == null &&
+                                   data.marketData?.high != null &&
+                                   data.actionPanel?.newHigh != null &&
+                                   data.marketData.high >= data.actionPanel.newHigh))
+                                  ? 'bg-red-200 text-red-800 ring-2 ring-red-500'
+                                  : 'bg-green-100 text-green-900'
                             }`}
                           >
                             {formatPrice(data.actionPanel?.newHigh) || '-'}
                           </td>
+                          <td className={`text-[13px] font-mono font-bold text-center px-3 py-1.5 ${
+                            data.actionPanel?.triggerPrice != null ? RANK_CLASS[3] : 'bg-green-100 text-green-900'
+                          }`}>
+                            {formatPrice(data.actionPanel?.triggerPrice) || '-'}
+                          </td>
                           <td
                             className={`text-[13px] font-mono font-bold text-center px-3 py-1.5 ${
-                              (intrabarEvents?.first_event === 'NL' ||
-                                (intrabarEvents?.first_event == null &&
-                                 data.marketData?.low != null &&
-                                 data.actionPanel?.newLow != null &&
-                                 data.marketData.low <= data.actionPanel.newLow))
-                                ? 'bg-red-200 text-red-800 ring-2 ring-red-500'
-                                : 'bg-green-100 text-green-900'
+                              data.actionPanel?.action === 'SELL' && data.actionPanel?.newExtremeRank != null
+                                ? RANK_CLASS[data.actionPanel.newExtremeRank]
+                                : (intrabarEvents?.first_event === 'NL' ||
+                                  (intrabarEvents?.first_event == null &&
+                                   data.marketData?.low != null &&
+                                   data.actionPanel?.newLow != null &&
+                                   data.marketData.low <= data.actionPanel.newLow))
+                                  ? 'bg-red-200 text-red-800 ring-2 ring-red-500'
+                                  : 'bg-green-100 text-green-900'
                             }`}
                           >
                             {formatPrice(data.actionPanel?.newLow) || '-'}
@@ -1176,7 +1195,9 @@ export const TradingPlanDiagram = ({ data, intrabarEvents }) => {
                               </div>
                             ) : (data.actionPanel?.action || '-')}
                           </td>
-                          <td className="bg-green-100 text-[13px] font-mono font-bold text-center px-3 py-1.5 text-green-900">
+                          <td className={`text-[13px] font-mono font-bold text-center px-3 py-1.5 ${
+                            data.actionPanel?.dPatRank != null ? RANK_CLASS[data.actionPanel.dPatRank] : 'bg-green-100 text-green-900'
+                          }`}>
                             {data.actionPanel?.dPat || '-'}
                           </td>
                         </tr>
