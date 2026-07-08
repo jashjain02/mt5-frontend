@@ -23,6 +23,7 @@ import {
   Zap,
   TestTube2,
   BookOpen,
+  Hash,
 } from 'lucide-react';
 import {
   BarChart,
@@ -42,6 +43,7 @@ import TradingPlan from '../components/TradingPlan';
 import MergeHistory from '../components/MergeHistory';
 import MergedData from '../components/MergedData';
 import MergeTesting from '../components/MergeTesting';
+import NumberOfInstances from '../components/NumberOfInstances';
 import MergeRules from '../components/MergeRules';
 import Backtest from '../components/Backtest';
 import Execute from '../components/Execute';
@@ -103,6 +105,7 @@ const TAB_SUBTITLES = {
   'merged-data':   'Side-by-side raw vs recomputed values for merged bars',
   'merge-rules':   'Configure merge rule logic',
   'merge-testing': 'Test merge rule configurations',
+  'number-of-instances': 'Check how often each rule fires',
   backtest:        'Test trading strategies with historical market data',
   execute:         'Run live strategies on your MT5 account',
   journal:         'Complete trade history and performance analytics',
@@ -334,6 +337,7 @@ const Dashboard = ({ onLogout }) => {
     { id: 'merged-data',   label: 'Merged Data',  icon: GitCompare },
     { id: 'merge-rules',   label: 'Merge Rules',  icon: SlidersHorizontal },
     { id: 'merge-testing', label: 'Merge Testing',icon: FlaskConical },
+    { id: 'number-of-instances', label: 'Number of Instances', icon: Hash },
     { id: 'backtest',      label: 'Backtest',      icon: TestTube2 },
     { id: 'execute',       label: 'Execute',       icon: Zap },
     { id: 'journal',       label: 'Trade Journal', icon: BookOpen },
@@ -349,6 +353,7 @@ const Dashboard = ({ onLogout }) => {
       case 'merged-data':   return <MergedData />;
       case 'merge-rules':   return <MergeRules />;
       case 'merge-testing': return <MergeTesting />;
+      case 'number-of-instances': return <NumberOfInstances />;
       case 'backtest':      return <Backtest />;
       case 'execute':       return <Execute />;
       case 'journal':       return <TradeJournal />;
@@ -423,7 +428,7 @@ const Dashboard = ({ onLogout }) => {
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 space-y-0.5 overflow-y-auto">
+        <nav className="flex-1 space-y-0.5 overflow-y-auto no-scrollbar">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;

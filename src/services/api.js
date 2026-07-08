@@ -420,6 +420,20 @@ class ApiService {
     return this.request(`/merge-analysis/constituent-bars?${params.toString()}`, { method: 'GET' });
   }
 
+  async getInstanceCounts(sessionId) {
+    return this.request(`/merge-analysis/instance-counts/${sessionId}`, {
+      method: 'GET',
+    });
+  }
+
+  async getInstances(sessionId, { ruleOrder, exceptionOrder } = {}) {
+    const params = new URLSearchParams({ rule_order: ruleOrder });
+    if (exceptionOrder != null) params.append('exception_order', exceptionOrder);
+    return this.request(`/merge-analysis/instances/${sessionId}?${params.toString()}`, {
+      method: 'GET',
+    });
+  }
+
   // ── Merge Rules CRUD ──────────────────────────────────────────────────────
 
   async getMergeRules() {
