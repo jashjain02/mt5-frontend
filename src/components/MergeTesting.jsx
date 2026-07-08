@@ -31,6 +31,20 @@ const FC_CLOSE_LEVELS = [
   { value: 'FC_261_80', label: 'Close < FC 261.8%'},
 ];
 
+// Station level dropdown options — test-run-only overrides for whichever
+// Fibonacci level(s) an exception's expression checks (see level_slots from
+// GET /merge-rules/, backed by services/rule_level_overrides.py).
+const LEVEL_OPTIONS = [
+  { value: '14_60',  label: '14.6%'  },
+  { value: '23_60',  label: '23.6%'  },
+  { value: '38_20',  label: '38.2%'  },
+  { value: '61_80',  label: '61.8%'  },
+  { value: '100_00', label: '100%'   },
+  { value: '138_20', label: '138.2%' },
+  { value: '161_80', label: '161.8%' },
+  { value: '261_80', label: '261.8%' },
+];
+
 const glassStyle = {
   background: 'rgba(255,255,255,0.04)',
   border: '1px solid rgba(255,255,255,0.08)',
@@ -73,6 +87,7 @@ export default function MergeTesting() {
   const [selectedRules,      setSelectedRules]      = useState(new Set());
   const [selectedExceptions, setSelectedExceptions] = useState(new Set());
   const [excCloseFilters,    setExcCloseFilters]    = useState({});  // {excId: levelName}
+  const [levelOverrides,     setLevelOverrides]     = useState({});  // {excId: {varName: newLevelSuffix}} — test-run-only
 
   // ── Run state ──────────────────────────────────────────────────────────────
   const [running,   setRunning]   = useState(false);
@@ -146,6 +161,11 @@ export default function MergeTesting() {
         excIds.forEach(id => delete next[id]);
         return next;
       });
+      setLevelOverrides(prev => {
+        const next = { ...prev };
+        excIds.forEach(id => delete next[id]);
+        return next;
+      });
     }
   };
   const toggleException = (excId) => {
@@ -161,6 +181,11 @@ export default function MergeTesting() {
         delete next[excId];
         return next;
       });
+      setLevelOverrides(prev => {
+        const next = { ...prev };
+        delete next[excId];
+        return next;
+      });
     }
   };
   const setExcCloseFilter = (excId, level) => {
@@ -171,12 +196,24 @@ export default function MergeTesting() {
       return next;
     });
   };
+  const setLevelOverride = (excId, varName, newLevel) => {
+    setLevelOverrides(prev => {
+      const next = { ...prev };
+      const forExc = { ...(next[excId] || {}) };
+      if (newLevel) forExc[varName] = newLevel;
+      else delete forExc[varName];
+      if (Object.keys(forExc).length > 0) next[excId] = forExc;
+      else delete next[excId];
+      return next;
+    });
+  };
   const toggleAllRules = () => {
     const allSelected = selectedRules.size === dbRules.length;
     if (allSelected) {
       setSelectedRules(new Set());
       setSelectedExceptions(new Set());
       setExcCloseFilters({});
+      setLevelOverrides({});
     } else {
       setSelectedRules(new Set(dbRules.map(r => r.id)));
       setSelectedExceptions(new Set(dbRules.flatMap(r => (r.exceptions || []).map(e => e.id))));
@@ -218,6 +255,7 @@ export default function MergeTesting() {
       const someExcluded = allExcIds.some(id => !selectedExceptions.has(id));
 
       const activeFilters = Object.keys(excCloseFilters).length > 0 ? excCloseFilters : null;
+      const activeLevelOverrides = Object.keys(levelOverrides).length > 0 ? levelOverrides : null;
 
       const resp = await api.runMergeAnalysis({
         symbol,
@@ -231,6 +269,7 @@ export default function MergeTesting() {
           ? Array.from(selectedExceptions).sort((a, b) => a - b)
           : null,
         exception_close_filters:           activeFilters,
+        level_overrides:                   activeLevelOverrides,
       });
 
       if (!resp?.success) {
@@ -558,35 +597,68 @@ export default function MergeTesting() {
                                 : exc.trigger_direction === 'BELOW'
                                   ? FC_CLOSE_LEVELS
                                   : null;
+                              const levelSlots = exc.level_slots || [];
                               return (
-                                <div
-                                  key={exc.id}
-                                  className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg transition-all cursor-pointer"
-                                  style={excChecked
-                                    ? { background: 'rgba(139,92,246,0.08)', border: '1px solid rgba(139,92,246,0.25)' }
-                                    : { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}
-                                  onClick={() => toggleException(exc.id)}
-                                >
-                                  <div className={`flex-shrink-0 w-3.5 h-3.5 rounded border flex items-center justify-center
-                                    ${excChecked ? 'bg-violet-500 border-violet-500' : 'border-white/20'}`}>
-                                    {excChecked && <span className="text-white" style={{fontSize: 9, lineHeight: 1}}>✓</span>}
+                                <div key={exc.id}>
+                                  <div
+                                    className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                                    style={excChecked
+                                      ? { background: 'rgba(139,92,246,0.08)', border: '1px solid rgba(139,92,246,0.25)' }
+                                      : { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}
+                                    onClick={() => toggleException(exc.id)}
+                                  >
+                                    <div className={`flex-shrink-0 w-3.5 h-3.5 rounded border flex items-center justify-center
+                                      ${excChecked ? 'bg-violet-500 border-violet-500' : 'border-white/20'}`}>
+                                      {excChecked && <span className="text-white" style={{fontSize: 9, lineHeight: 1}}>✓</span>}
+                                    </div>
+                                    <span className={`text-xs flex-1 ${excChecked ? 'text-violet-300' : 'text-gray-500 line-through'}`}>
+                                      {exc.name}
+                                    </span>
+                                    {excChecked && closeLevels && (
+                                      <select
+                                        value={excCloseFilters[exc.id] || ''}
+                                        onClick={e => e.stopPropagation()}
+                                        onChange={e => { e.stopPropagation(); setExcCloseFilter(exc.id, e.target.value); }}
+                                        className="text-xs rounded-md px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-violet-500 max-w-[160px]"
+                                        style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)', color: '#d1d5db' }}
+                                      >
+                                        <option value="">No close filter</option>
+                                        {closeLevels.map(opt => (
+                                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                                        ))}
+                                      </select>
+                                    )}
                                   </div>
-                                  <span className={`text-xs flex-1 ${excChecked ? 'text-violet-300' : 'text-gray-500 line-through'}`}>
-                                    {exc.name}
-                                  </span>
-                                  {excChecked && closeLevels && (
-                                    <select
-                                      value={excCloseFilters[exc.id] || ''}
-                                      onClick={e => e.stopPropagation()}
-                                      onChange={e => { e.stopPropagation(); setExcCloseFilter(exc.id, e.target.value); }}
-                                      className="text-xs rounded-md px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-violet-500 max-w-[160px]"
-                                      style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)', color: '#d1d5db' }}
-                                    >
-                                      <option value="">No close filter</option>
-                                      {closeLevels.map(opt => (
-                                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                                  {/* Station-level overrides — test-run-only, never persisted (see
+                                      services/rule_level_overrides.py). One dropdown per distinct
+                                      RC/FC level variable referenced in this exception's expression. */}
+                                  {excChecked && levelSlots.length > 0 && (
+                                    <div className="flex flex-wrap gap-1.5 mt-1 mb-1 ml-6">
+                                      {levelSlots.map(slot => (
+                                        <div
+                                          key={slot.var}
+                                          className="flex items-center gap-1 px-1.5 py-0.5 rounded"
+                                          style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}
+                                        >
+                                          <span className="text-[10px] text-gray-500 font-mono uppercase">
+                                            {slot.family}{slot.variant ? ` ${slot.variant}` : ''}
+                                          </span>
+                                          <select
+                                            value={levelOverrides[exc.id]?.[slot.var] || slot.level}
+                                            onChange={e => setLevelOverride(
+                                              exc.id, slot.var,
+                                              e.target.value === slot.level ? null : e.target.value,
+                                            )}
+                                            className="text-[10px] rounded px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-violet-500"
+                                            style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)', color: '#d1d5db' }}
+                                          >
+                                            {LEVEL_OPTIONS.map(opt => (
+                                              <option key={opt.value} value={opt.value}>{opt.label}</option>
+                                            ))}
+                                          </select>
+                                        </div>
                                       ))}
-                                    </select>
+                                    </div>
                                   )}
                                 </div>
                               );
