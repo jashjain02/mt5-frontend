@@ -55,22 +55,22 @@ function buildApiRecordFromBarDetail(bd) {
       '161.80%': bd.prev_fc_161_80, '261.80%': bd.prev_fc_261_80, '423.60%': bd.prev_fc_423_60,
     },
     rising_channel_above: {
-      '14.60%': bd.prev_rc_above_14_60, '23.60%': null, '38.20%': bd.prev_rc_above_38_20,
+      '14.60%': bd.prev_rc_above_14_60, '23.60%': bd.prev_rc_above_23_60, '38.20%': bd.prev_rc_above_38_20,
       '61.80%': bd.prev_rc_above_61_80, '100.00%': bd.prev_rc_above_100_00, '138.20%': bd.prev_rc_above_138_20,
       '161.80%': bd.prev_rc_above_161_80, '261.80%': bd.prev_rc_above_261_80,
     },
     rising_channel_below: {
-      '14.60%': bd.prev_rc_below_14_60, '23.60%': null, '38.20%': bd.prev_rc_below_38_20,
+      '14.60%': bd.prev_rc_below_14_60, '23.60%': bd.prev_rc_below_23_60, '38.20%': bd.prev_rc_below_38_20,
       '61.80%': bd.prev_rc_below_61_80, '100.00%': bd.prev_rc_below_100_00, '138.20%': bd.prev_rc_below_138_20,
       '161.80%': bd.prev_rc_below_161_80, '261.80%': bd.prev_rc_below_261_80,
     },
     falling_channel_above: {
-      '14.60%': bd.prev_fc_above_14_60, '23.60%': null, '38.20%': bd.prev_fc_above_38_20,
+      '14.60%': bd.prev_fc_above_14_60, '23.60%': bd.prev_fc_above_23_60, '38.20%': bd.prev_fc_above_38_20,
       '61.80%': bd.prev_fc_above_61_80, '100.00%': bd.prev_fc_above_100_00, '138.20%': bd.prev_fc_above_138_20,
       '161.80%': bd.prev_fc_above_161_80, '261.80%': bd.prev_fc_above_261_80,
     },
     falling_channel_below: {
-      '14.60%': bd.prev_fc_below_14_60, '23.60%': null, '38.20%': bd.prev_fc_below_38_20,
+      '14.60%': bd.prev_fc_below_14_60, '23.60%': bd.prev_fc_below_23_60, '38.20%': bd.prev_fc_below_38_20,
       '61.80%': bd.prev_fc_below_61_80, '100.00%': bd.prev_fc_below_100_00, '138.20%': bd.prev_fc_below_138_20,
       '161.80%': bd.prev_fc_below_161_80, '261.80%': bd.prev_fc_below_261_80,
     },
