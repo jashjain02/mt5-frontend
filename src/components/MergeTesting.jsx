@@ -45,6 +45,26 @@ const LEVEL_OPTIONS = [
   { value: '261_80', label: '261.8%' },
 ];
 
+// Dynamic (range-based) buffer: each row of DEFAULT_DYNAMIC_BRACKETS covers an
+// abs_range band (price points, half-open [min, max)); the user assigns one of
+// these Fibonacci pcts to each band. The last row is open-ended (max: null).
+const DYNAMIC_BUFFER_PCTS = [14.6, 23.6, 38.2, 61.8, 100, 138.2, 161.8, 261.8, 423.6];
+const DEFAULT_DYNAMIC_BRACKETS = [
+  { min: 0,   max: 5   },
+  { min: 5,   max: 10  },
+  { min: 10,  max: 20  },
+  { min: 20,  max: 30  },
+  { min: 30,  max: 40  },
+  { min: 40,  max: 50  },
+  { min: 50,  max: 60  },
+  { min: 60,  max: 70  },
+  { min: 70,  max: 80  },
+  { min: 80,  max: 90  },
+  { min: 90,  max: 100 },
+  { min: 100, max: null },
+].map(b => ({ ...b, pct: null }));
+const bracketLabel = (b) => (b.max == null ? `> ${b.min}` : `${b.min} – ${b.max}`);
+
 const glassStyle = {
   background: 'rgba(255,255,255,0.04)',
   border: '1px solid rgba(255,255,255,0.08)',
@@ -82,6 +102,7 @@ export default function MergeTesting() {
   const [endDate,   setEndDate]   = useState('');
   const [threshold, setThreshold] = useState('0.073');
   const [customThreshold, setCustomThreshold] = useState('');
+  const [dynamicBrackets, setDynamicBrackets] = useState(() => DEFAULT_DYNAMIC_BRACKETS.map(b => ({ ...b })));
   const [dbRules,            setDbRules]            = useState([]);
   const [rulesLoading,       setRulesLoading]       = useState(true);
   const [selectedRules,      setSelectedRules]      = useState(new Set());
@@ -238,14 +259,21 @@ export default function MergeTesting() {
     setAfterId(0);
 
     try {
-      const parsedThreshold = threshold === 'custom'
-        ? parseFloat(customThreshold) / 100
-        : parseFloat(threshold);
+      let parsedThreshold = 0.146;
+      let dynamicBufferBrackets = null;
 
-      if (!parsedThreshold || parsedThreshold <= 0 || parsedThreshold > 1) {
-        setRunError('Invalid threshold value.');
-        setRunning(false);
-        return;
+      if (threshold === 'dynamic') {
+        dynamicBufferBrackets = dynamicBrackets.map(b => ({ min: b.min, max: b.max, pct: (b.pct ?? 14.6) / 100 }));
+      } else {
+        parsedThreshold = threshold === 'custom'
+          ? parseFloat(customThreshold) / 100
+          : parseFloat(threshold);
+
+        if (!parsedThreshold || parsedThreshold <= 0 || parsedThreshold > 1) {
+          setRunError('Invalid threshold value.');
+          setRunning(false);
+          return;
+        }
       }
 
       // Compute all exception IDs across selected rules
@@ -264,6 +292,8 @@ export default function MergeTesting() {
         end_date:                endDate.slice(0, 16),
         rules:                   Array.from(selectedRules).sort((a, b) => a - b),
         threshold:               parsedThreshold,
+        threshold_mode:          threshold === 'dynamic' ? 'dynamic' : 'fixed',
+        dynamic_buffer_brackets: dynamicBufferBrackets,
         // Only send selected_exceptions if some are excluded; null = all active
         selected_exceptions:     someExcluded
           ? Array.from(selectedExceptions).sort((a, b) => a - b)
@@ -515,7 +545,45 @@ export default function MergeTesting() {
                     <span className="text-sm text-gray-400">%</span>
                   </div>
                 )}
+                <button
+                  onClick={() => setThreshold('dynamic')}
+                  className={`px-4 py-2 rounded-lg text-sm font-medium border transition-all
+                    ${threshold === 'dynamic'
+                      ? 'bg-violet-600 text-white border-violet-600'
+                      : 'text-gray-300 hover:text-gray-100 hover:border-violet-500'}`}
+                  style={threshold !== 'dynamic' ? { background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.10)' } : {}}
+                >
+                  Dynamic (by range)
+                </button>
               </div>
+              {threshold === 'dynamic' && (
+                <div className="mt-2 rounded-lg p-3" style={glassStyle}>
+                  <p className="text-xs text-gray-400 mb-2">
+                    Buffer % is picked per bar from the band its ABS-RANGE falls into.
+                  </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                    {dynamicBrackets.map((b, i) => (
+                      <div key={i} className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-md" style={{ background: 'rgba(255,255,255,0.04)' }}>
+                        <span className="text-xs text-gray-300 whitespace-nowrap">{bracketLabel(b)}</span>
+                        <select
+                          value={b.pct ?? ''}
+                          onChange={e => {
+                            const pct = e.target.value === '' ? null : parseFloat(e.target.value);
+                            setDynamicBrackets(prev => prev.map((row, idx) => idx === i ? { ...row, pct } : row));
+                          }}
+                          className="text-xs rounded px-1.5 py-1 focus:outline-none focus:ring-2 focus:ring-violet-500"
+                          style={darkInput}
+                        >
+                          <option value="">—</option>
+                          {DYNAMIC_BUFFER_PCTS.map(p => (
+                            <option key={p} value={p}>{p}%</option>
+                          ))}
+                        </select>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Rules multiselect */}
