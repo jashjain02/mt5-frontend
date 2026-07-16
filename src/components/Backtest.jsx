@@ -9,6 +9,7 @@ import {
   BarChart, Bar, XAxis, YAxis, Tooltip, Legend, Cell,
 } from 'recharts';
 import api from '../services/api';
+import BatchTradingPlanModal from './BatchTradingPlanModal';
 
 /* ─── Option sets ──────────────────────────────────────────────────────────── */
 const SYMBOLS = [
@@ -33,6 +34,26 @@ const MODELLING_OPTS = [
 const CURRENCIES  = ['USD','EUR','GBP','JPY','CHF','AUD','CAD'];
 const LEVERAGES   = ['1:1','1:2','1:5','1:10','1:25','1:50','1:100','1:200','1:500','1:1000'];
 const FORWARD_OPTS = ['No','1/4 of test range','1/3 of test range','1/2 of test range','From date'];
+
+// Dynamic (range-based) buffer: each row of DEFAULT_DYNAMIC_BRACKETS covers an
+// abs_range band (price points, half-open [min, max)); the user assigns one of
+// these Fibonacci pcts to each band. The last row is open-ended (max: null).
+const DYNAMIC_BUFFER_PCTS = [14.6, 23.6, 38.2, 61.8, 100, 138.2, 161.8, 261.8, 423.6];
+const DEFAULT_DYNAMIC_BRACKETS = [
+  { min: 0,   max: 5   },
+  { min: 5,   max: 10  },
+  { min: 10,  max: 20  },
+  { min: 20,  max: 30  },
+  { min: 30,  max: 40  },
+  { min: 40,  max: 50  },
+  { min: 50,  max: 60  },
+  { min: 60,  max: 70  },
+  { min: 70,  max: 80  },
+  { min: 80,  max: 90  },
+  { min: 90,  max: 100 },
+  { min: 100, max: null },
+].map(b => ({ ...b, pct: null }));
+const bracketLabel = (b) => (b.max == null ? `> ${b.min}` : `${b.min} – ${b.max}`);
 
 /* ─── Date helpers ─────────────────────────────────────────────────────────── */
 const toYMD = (d) => d.toISOString().slice(0, 10);
@@ -223,49 +244,94 @@ const MetricsTable = ({ metrics }) => {
 };
 
 /* ─── Trade & deal tables ───────────────────────────────────────────────────── */
-const TradeTable = ({ trades }) => {
+
+// The fired action bar always starts a brand-new bar_plan group (see
+// run_strategy_1_merged), so a trade's entry_time hour always equals the
+// bar_start_uk of the bar_plan row where action_condition_no is set — even
+// for both legs of a double-action trade, which share the same hour/row.
+const findPlanRowForTrade = (trade, barPlan) => {
+  if (!trade?.entry_time || !barPlan) return null;
+  const hourPrefix = trade.entry_time.slice(0, 13);
+  return barPlan.find(r => r.action_condition_no != null && r.bar_start_uk?.slice(0, 13) === hourPrefix) ?? null;
+};
+
+const TradeTable = ({ trades, barPlan, symbol, timeframe }) => {
+  const [tradingPlan, setTradingPlan] = useState(null);
+
   if (!trades || trades.length === 0) {
     return <p className="text-sm text-text-dim text-center py-8">No trades generated.</p>;
   }
   return (
-    <div className="overflow-x-auto rounded-xl border border-white/[0.06]">
-      <table className="w-full text-xs">
-        <thead>
-          <tr className="border-b border-white/[0.08] bg-white/[0.03]">
-            {['#','Entry Time','Dir','Entry','SL','Exit Time','Exit','Exit Reason','P&L (pts)','P&L ($)'].map(h => (
-              <th key={h} className="px-3 py-2.5 text-left font-medium text-white whitespace-nowrap">{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {trades.map((t, idx) => {
-            const pnl = t.pnl_currency;
-            const pnlPts = t.pnl_points;
-            const rowColor = pnl == null ? 'bg-yellow-400/[0.03]' : pnl > 0 ? 'bg-green-400/[0.03]' : 'bg-red-400/[0.03]';
-            const pnlColor = pnl == null ? 'text-yellow-400' : pnl > 0 ? 'text-green-400' : 'text-red-400';
-            return (
-              <tr key={idx} className={`border-b border-white/[0.04] hover:bg-white/[0.04] transition-colors ${rowColor}`}>
-                <td className="px-3 py-2 font-mono text-white">{idx + 1}</td>
-                <td className="px-3 py-2 font-mono text-white whitespace-nowrap">{t.entry_time?.slice(0,16) ?? '—'}</td>
-                <td className="px-3 py-2"><DirBadge dir={t.direction} /></td>
-                <td className="px-3 py-2 font-mono text-white">{fmtPrice(t.entry_price)}</td>
-                <td className="px-3 py-2 font-mono text-white">{fmtPrice(t.sl)}</td>
-                <td className="px-3 py-2 font-mono text-white whitespace-nowrap">{t.exit_time?.slice(0,16) ?? '—'}</td>
-                <td className="px-3 py-2 font-mono text-white">{fmtPrice(t.exit_price)}</td>
-                <td className="px-3 py-2">
-                  {t.exit_reason === 'SL'
-                    ? <span className="text-red-400">SL hit</span>
-                    : t.exit_reason === 'opposite_signal'
-                      ? <span className="text-blue-400">Opposite signal</span>
-                      : <span className="text-yellow-400">Open</span>}
-                </td>
-                <td className={`px-3 py-2 font-mono ${pnlColor}`}>{fmtPts(pnlPts)}</td>
-                <td className={`px-3 py-2 font-mono font-semibold ${pnlColor}`}>{fmtCurr(pnl)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+    <div className="flex flex-col gap-2">
+      <div className="overflow-x-auto rounded-xl border border-white/[0.06]">
+        <table className="w-full text-xs">
+          <thead>
+            <tr className="border-b border-white/[0.08] bg-white/[0.03]">
+              {['#','Entry Time','Dir','Entry','Entry SL','Final SL','Exit Time','Exit','Exit Reason','P&L (pts)','P&L ($)',''].map(h => (
+                <th key={h} className="px-3 py-2.5 text-left font-medium text-white whitespace-nowrap">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {trades.map((t, idx) => {
+              const pnl = t.pnl_currency;
+              const pnlPts = t.pnl_points;
+              const rowColor = pnl == null ? 'bg-yellow-400/[0.03]' : pnl > 0 ? 'bg-green-400/[0.03]' : 'bg-red-400/[0.03]';
+              const pnlColor = pnl == null ? 'text-yellow-400' : pnl > 0 ? 'text-green-400' : 'text-red-400';
+              const planRow = findPlanRowForTrade(t, barPlan);
+              return (
+                <tr key={idx} className={`border-b border-white/[0.04] hover:bg-white/[0.04] transition-colors ${rowColor}`}>
+                  <td className="px-3 py-2 font-mono text-white">{idx + 1}</td>
+                  <td className="px-3 py-2 font-mono text-white whitespace-nowrap">{t.entry_time?.slice(0,16) ?? '—'}</td>
+                  <td className="px-3 py-2"><DirBadge dir={t.direction} /></td>
+                  <td className="px-3 py-2 font-mono text-white">{fmtPrice(t.entry_price)}</td>
+                  <td className="px-3 py-2 font-mono text-white">{fmtPrice(t.entry_sl)}</td>
+                  <td className="px-3 py-2 font-mono text-white">{fmtPrice(t.sl)}</td>
+                  <td className="px-3 py-2 font-mono text-white whitespace-nowrap">{t.exit_time?.slice(0,16) ?? '—'}</td>
+                  <td className="px-3 py-2 font-mono text-white">{fmtPrice(t.exit_price)}</td>
+                  <td className="px-3 py-2">
+                    {t.exit_reason === 'SL'
+                      ? <span className="text-red-400">SL hit</span>
+                      : (t.exit_reason === 'opposite_signal' || t.exit_reason === 'opposite_action')
+                        ? <span className="text-blue-400">Opposite action</span>
+                        : <span className="text-yellow-400">Open</span>}
+                  </td>
+                  <td className={`px-3 py-2 font-mono ${pnlColor}`}>{fmtPts(pnlPts)}</td>
+                  <td className={`px-3 py-2 font-mono font-semibold ${pnlColor}`}>{fmtCurr(pnl)}</td>
+                  <td className="px-3 py-2">
+                    <button
+                      disabled={!planRow}
+                      onClick={() => planRow && setTradingPlan({
+                        ts: planRow.plan_bar_ts,
+                        rowId: idx,
+                        barDetail: planRow.bar_details?.[0] ?? null,
+                        prevRows: [],
+                        currentRow: planRow,
+                      })}
+                      style={planRow
+                        ? { background: 'rgba(16,185,129,0.15)', border: '1px solid rgba(16,185,129,0.30)', color: '#10b981' }
+                        : { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)', color: '#555' }}
+                      className="flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium hover:bg-emerald-500/20 transition-colors whitespace-nowrap disabled:hover:bg-transparent disabled:cursor-not-allowed"
+                    >
+                      <BarChart2 size={11} /> Plan
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <BatchTradingPlanModal
+        ts={tradingPlan?.ts}
+        symbol={symbol}
+        timeframe={timeframe}
+        barDetail={tradingPlan?.barDetail}
+        prevRows={tradingPlan?.prevRows}
+        currentRow={tradingPlan?.currentRow}
+        rowId={tradingPlan?.rowId}
+        onClose={() => setTradingPlan(null)}
+      />
     </div>
   );
 };
@@ -279,7 +345,7 @@ const DealTable = ({ deals }) => {
       <table className="w-full text-xs">
         <thead>
           <tr className="border-b border-white/[0.08] bg-white/[0.03]">
-            {['Ticket','Time','Type','Dir','Volume','Price','Commission','Swap','Profit','Balance'].map(h => (
+            {['Ticket','Time','Type','Dir','Volume','Price','Entry','SL','Exit','Commission','Swap','Profit','Balance'].map(h => (
               <th key={h} className="px-3 py-2.5 text-left font-medium text-white whitespace-nowrap">{h}</th>
             ))}
           </tr>
@@ -300,6 +366,9 @@ const DealTable = ({ deals }) => {
                 <td className="px-3 py-2"><DirBadge dir={d.direction} /></td>
                 <td className="px-3 py-2 font-mono text-white">{d.volume}</td>
                 <td className="px-3 py-2 font-mono text-white">{fmtPrice(d.price)}</td>
+                <td className="px-3 py-2 font-mono text-white">{d.entry_price != null ? fmtPrice(d.entry_price) : '—'}</td>
+                <td className="px-3 py-2 font-mono text-white">{d.sl != null ? fmtPrice(d.sl) : '—'}</td>
+                <td className="px-3 py-2 font-mono text-white">{d.exit_price != null ? fmtPrice(d.exit_price) : '—'}</td>
                 <td className="px-3 py-2 font-mono text-white">{d.commission !== 0 ? fmtNum(d.commission, 4) : '0'}</td>
                 <td className="px-3 py-2 font-mono text-white">{d.swap !== 0 ? fmtNum(d.swap, 4) : '0'}</td>
                 <td className={`px-3 py-2 font-mono ${profitColor}`}>{d.type === 'IN' ? '—' : fmtCurr(d.profit)}</td>
@@ -313,12 +382,94 @@ const DealTable = ({ deals }) => {
   );
 };
 
-const BacktestTab = ({ trades, deals }) => {
+const PlanTable = ({ barPlan, truncated, symbol, timeframe }) => {
+  const [tradingPlan, setTradingPlan] = useState(null);
+
+  if (!barPlan || barPlan.length === 0) {
+    return <p className="text-sm text-text-dim text-center py-8">No plan data for this run.</p>;
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      {truncated && (
+        <p className="text-xs text-yellow-400">
+          This range produced more bars than can be shown at once — displaying the first {barPlan.length} rows.
+        </p>
+      )}
+      <div className="overflow-x-auto rounded-xl border border-white/[0.06]">
+        <table className="w-full text-xs">
+          <thead>
+            <tr className="border-b border-white/[0.08] bg-white/[0.03]">
+              {['#','Start','End','Bars','Merged?','Action','Direction','Trigger Level','Trigger Price',''].map(h => (
+                <th key={h} className="px-3 py-2.5 text-left font-medium text-white whitespace-nowrap">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {barPlan.map((row, idx) => {
+              const fired = row.action_condition_no != null;
+              const dir = row.trigger_direction === 'ABOVE' ? 'BUY' : row.trigger_direction === 'BELOW' ? 'SELL' : null;
+              return (
+                <tr key={idx} className={`border-b border-white/[0.04] hover:bg-white/[0.04] transition-colors ${
+                  row.is_merged ? 'bg-indigo-400/[0.03]' : fired ? 'bg-green-400/[0.03]' : ''
+                }`}>
+                  <td className="px-3 py-2 font-mono text-white">{idx + 1}</td>
+                  <td className="px-3 py-2 font-mono text-white whitespace-nowrap">{row.bar_start_uk?.slice(0,16) ?? '—'}</td>
+                  <td className="px-3 py-2 font-mono text-white whitespace-nowrap">{row.bar_end_uk?.slice(0,16) ?? '—'}</td>
+                  <td className="px-3 py-2 font-mono text-white">{row.bars_count}</td>
+                  <td className="px-3 py-2">
+                    {row.is_merged
+                      ? <span className="text-xs font-semibold px-1.5 py-0.5 rounded bg-indigo-400/10 text-indigo-300">MERGED</span>
+                      : <span className="text-xs text-text-dim">—</span>}
+                  </td>
+                  <td className="px-3 py-2">
+                    {fired
+                      ? <span className="text-xs font-semibold px-1.5 py-0.5 rounded bg-blue-400/10 text-blue-300">C{row.action_condition_no}</span>
+                      : <span className="text-xs text-text-dim">—</span>}
+                  </td>
+                  <td className="px-3 py-2">{dir ? <DirBadge dir={dir} /> : <span className="text-text-dim">—</span>}</td>
+                  <td className="px-3 py-2 text-white whitespace-nowrap">{row.trigger_level_name ?? '—'}</td>
+                  <td className="px-3 py-2 font-mono text-white">{fmtPrice(row.trigger_level_value)}</td>
+                  <td className="px-3 py-2">
+                    <button
+                      onClick={() => setTradingPlan({
+                        ts: row.plan_bar_ts,
+                        rowId: idx,
+                        barDetail: row.bar_details?.[0] ?? null,
+                        prevRows: barPlan.slice(Math.max(0, idx - 3), idx),
+                        currentRow: row,
+                      })}
+                      style={{ background: 'rgba(16,185,129,0.15)', border: '1px solid rgba(16,185,129,0.30)', color: '#10b981' }}
+                      className="flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium hover:bg-emerald-500/20 transition-colors whitespace-nowrap"
+                    >
+                      <BarChart2 size={11} /> Plan
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <BatchTradingPlanModal
+        ts={tradingPlan?.ts}
+        symbol={symbol}
+        timeframe={timeframe}
+        barDetail={tradingPlan?.barDetail}
+        prevRows={tradingPlan?.prevRows}
+        currentRow={tradingPlan?.currentRow}
+        rowId={tradingPlan?.rowId}
+        onClose={() => setTradingPlan(null)}
+      />
+    </div>
+  );
+};
+
+const BacktestTab = ({ trades, deals, barPlan, barPlanTruncated, symbol, timeframe }) => {
   const [inner, setInner] = useState('trades');
   return (
     <div className="flex flex-col gap-3">
       <div className="flex gap-1">
-        {[['trades','Trades'],['deals','Deals']].map(([k, label]) => (
+        {[['trades','Trades'],['deals','Deals'],['plan','Plan']].map(([k, label]) => (
           <button key={k} onClick={() => setInner(k)}
             className={`px-3 py-1 text-xs font-medium rounded transition-colors ${
               inner === k ? 'bg-white/[0.08] text-text-base border border-white/[0.10]' : 'text-text-dim hover:text-text-muted'
@@ -326,7 +477,9 @@ const BacktestTab = ({ trades, deals }) => {
           </button>
         ))}
       </div>
-      {inner === 'trades' ? <TradeTable trades={trades} /> : <DealTable deals={deals} />}
+      {inner === 'trades' ? <TradeTable trades={trades} barPlan={barPlan} symbol={symbol} timeframe={timeframe} />
+        : inner === 'deals' ? <DealTable deals={deals} />
+        : <PlanTable barPlan={barPlan} truncated={barPlanTruncated} symbol={symbol} timeframe={timeframe} />}
     </div>
   );
 };
@@ -477,7 +630,10 @@ export default function Backtest() {
   const [useMergeRules,     setUseMergeRules]     = useState(false);
   const [mergeRules,        setMergeRules]        = useState([]);          // from DB
   const [selectedMergeRules,setSelectedMergeRules]= useState(new Set());
+  const [selectedMergeExceptions, setSelectedMergeExceptions] = useState(new Set());
   const [mergeThreshold,    setMergeThreshold]    = useState('0.146');
+  const [customMergeThreshold, setCustomMergeThreshold] = useState('');
+  const [mergeDynamicBrackets, setMergeDynamicBrackets] = useState(() => DEFAULT_DYNAMIC_BRACKETS.map(b => ({ ...b })));
   const [mergeRulesLoading, setMergeRulesLoading] = useState(false);
 
   const [activeSubTab, setActiveSubTab] = useState('overview');
@@ -503,10 +659,52 @@ export default function Backtest() {
         const rules = resp?.rules || [];
         setMergeRules(rules);
         setSelectedMergeRules(new Set(rules.map(r => r.id)));
+        const allExcIds = rules.flatMap(r => (r.exceptions || []).map(e => e.id));
+        setSelectedMergeExceptions(new Set(allExcIds));
       })
       .catch(() => {})
       .finally(() => setMergeRulesLoading(false));
   }, [useMergeRules]);
+
+  const toggleMergeRule = (rule) => {
+    const excIds = (rule.exceptions || []).map(e => e.id);
+    const isChecked = selectedMergeRules.has(rule.id);
+    setSelectedMergeRules(prev => {
+      const next = new Set(prev);
+      isChecked ? next.delete(rule.id) : next.add(rule.id);
+      return next;
+    });
+    setSelectedMergeExceptions(prev => {
+      const next = new Set(prev);
+      if (isChecked) excIds.forEach(id => next.delete(id));
+      else            excIds.forEach(id => next.add(id));
+      return next;
+    });
+  };
+
+  const toggleMergeException = (excId) => {
+    setSelectedMergeExceptions(prev => {
+      const next = new Set(prev);
+      next.has(excId) ? next.delete(excId) : next.add(excId);
+      return next;
+    });
+  };
+
+  const toggleAllMergeRules = () => {
+    const allSelected = selectedMergeRules.size === mergeRules.length;
+    if (allSelected) {
+      setSelectedMergeRules(new Set());
+      setSelectedMergeExceptions(new Set());
+    } else {
+      setSelectedMergeRules(new Set(mergeRules.map(r => r.id)));
+      setSelectedMergeExceptions(new Set(mergeRules.flatMap(r => (r.exceptions || []).map(e => e.id))));
+    }
+  };
+
+  const totalMergeExceptions  = mergeRules.reduce((n, r) => n + (r.exceptions?.length || 0), 0);
+  const activeMergeExceptions = mergeRules
+    .filter(r => selectedMergeRules.has(r.id))
+    .reduce((n, r) => n + (r.exceptions || []).filter(e => selectedMergeExceptions.has(e.id)).length, 0);
 
   const handleStartStop = async () => {
     if (isRunning) {
@@ -518,6 +716,22 @@ export default function Backtest() {
 
     if (!strategy) { setError('Please select a strategy first.'); return; }
 
+    let parsedMergeThreshold = 0.146;
+    let mergeDynamicBufferBrackets = null;
+    if (useMergeRules) {
+      if (mergeThreshold === 'dynamic') {
+        mergeDynamicBufferBrackets = mergeDynamicBrackets.map(b => ({ min: b.min, max: b.max, pct: (b.pct ?? 14.6) / 100 }));
+      } else {
+        parsedMergeThreshold = mergeThreshold === 'custom'
+          ? parseFloat(customMergeThreshold) / 100
+          : parseFloat(mergeThreshold);
+        if (!parsedMergeThreshold || parsedMergeThreshold <= 0 || parsedMergeThreshold > 1) {
+          setError('Invalid merge threshold value.');
+          return;
+        }
+      }
+    }
+
     setResults(null);
     setError(null);
     setElapsed(0);
@@ -527,6 +741,13 @@ export default function Backtest() {
     timerRef.current = setInterval(() => setElapsed(e => e + 1), 1000);
 
     try {
+      // Only send merge_selected_exceptions if the user actually deselected
+      // one; null lets the backend default to "all active exceptions".
+      const selectedParentExcIds = mergeRules
+        .filter(r => selectedMergeRules.has(r.id))
+        .flatMap(r => (r.exceptions || []).map(e => e.id));
+      const someExcExcluded = selectedParentExcIds.some(id => !selectedMergeExceptions.has(id));
+
       const data = await api.runBacktest({
         strategy, symbol, timeframe,
         start_date: startDate, end_date: endDate,
@@ -541,7 +762,12 @@ export default function Backtest() {
         use_merge_rules: useMergeRules,
         ...(useMergeRules && {
           merge_rules:      Array.from(selectedMergeRules).sort((a, b) => a - b),
-          merge_threshold:  parseFloat(mergeThreshold) || 0.146,
+          merge_threshold:  parsedMergeThreshold,
+          merge_threshold_mode: mergeThreshold === 'dynamic' ? 'dynamic' : 'fixed',
+          merge_dynamic_buffer_brackets: mergeDynamicBufferBrackets,
+          merge_selected_exceptions: someExcExcluded
+            ? Array.from(selectedMergeExceptions).sort((a, b) => a - b)
+            : null,
         }),
       });
       if (!abortRef.current) setResults(data);
@@ -619,7 +845,16 @@ export default function Backtest() {
           </div>
         );
       case 'backtest':
-        return <BacktestTab trades={results.trades} deals={results.deals} />;
+        return (
+          <BacktestTab
+            trades={results.trades}
+            deals={results.deals}
+            barPlan={results.bar_plan}
+            barPlanTruncated={results.bar_plan_truncated}
+            symbol={symbol}
+            timeframe={timeframe}
+          />
+        );
       case 'graph':
         return (
           <GraphTab
@@ -753,51 +988,185 @@ export default function Backtest() {
             label="Apply merge rules before running strategy"
           />
           {useMergeRules && (
-            <div className="flex items-center gap-3 flex-wrap mt-1">
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-white">Threshold:</span>
-                {['0.073', '0.146'].map(v => (
+            <div className="flex flex-col gap-3 w-full mt-1">
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs text-white">Threshold:</span>
+                  {['0.073', '0.146'].map(v => (
+                    <button
+                      key={v}
+                      onClick={() => setMergeThreshold(v)}
+                      className={`px-3 py-1 rounded-lg text-xs font-medium border transition-all ${
+                        mergeThreshold === v
+                          ? 'bg-violet-600 text-white border-violet-600'
+                          : 'text-gray-300 border-white/10 hover:border-violet-500'
+                      }`}
+                      style={mergeThreshold !== v ? { background: 'rgba(255,255,255,0.06)' } : {}}
+                    >
+                      {v === '0.073' ? '7.3%' : '14.6%'}
+                    </button>
+                  ))}
                   <button
-                    key={v}
-                    onClick={() => setMergeThreshold(v)}
+                    onClick={() => setMergeThreshold('custom')}
                     className={`px-3 py-1 rounded-lg text-xs font-medium border transition-all ${
-                      mergeThreshold === v
+                      mergeThreshold === 'custom'
                         ? 'bg-violet-600 text-white border-violet-600'
                         : 'text-gray-300 border-white/10 hover:border-violet-500'
                     }`}
-                    style={mergeThreshold !== v ? { background: 'rgba(255,255,255,0.06)' } : {}}
+                    style={mergeThreshold !== 'custom' ? { background: 'rgba(255,255,255,0.06)' } : {}}
                   >
-                    {v === '0.073' ? '7.3%' : '14.6%'}
+                    Custom
                   </button>
-                ))}
+                  {mergeThreshold === 'custom' && (
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="number"
+                        min="0.1"
+                        max="100"
+                        step="0.1"
+                        value={customMergeThreshold}
+                        onChange={e => setCustomMergeThreshold(e.target.value)}
+                        placeholder="e.g. 10"
+                        className="input-dark w-20 text-xs"
+                      />
+                      <span className="text-xs text-white">%</span>
+                    </div>
+                  )}
+                  <button
+                    onClick={() => setMergeThreshold('dynamic')}
+                    className={`px-3 py-1 rounded-lg text-xs font-medium border transition-all ${
+                      mergeThreshold === 'dynamic'
+                        ? 'bg-violet-600 text-white border-violet-600'
+                        : 'text-gray-300 border-white/10 hover:border-violet-500'
+                    }`}
+                    style={mergeThreshold !== 'dynamic' ? { background: 'rgba(255,255,255,0.06)' } : {}}
+                  >
+                    Dynamic (by range)
+                  </button>
+                </div>
+                {mergeThreshold === 'dynamic' && (
+                  <div className="rounded-lg border border-white/[0.08] p-3"
+                       style={{ background: 'rgba(255,255,255,0.02)' }}>
+                    <p className="text-xs text-gray-400 mb-2">
+                      Buffer % is picked per bar from the band its ABS-RANGE falls into.
+                    </p>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                      {mergeDynamicBrackets.map((b, i) => (
+                        <div key={i} className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-md" style={{ background: 'rgba(255,255,255,0.04)' }}>
+                          <span className="text-xs text-gray-300 whitespace-nowrap">{bracketLabel(b)}</span>
+                          <select
+                            value={b.pct ?? ''}
+                            onChange={e => {
+                              const pct = e.target.value === '' ? null : parseFloat(e.target.value);
+                              setMergeDynamicBrackets(prev => prev.map((row, idx) => idx === i ? { ...row, pct } : row));
+                            }}
+                            className="text-xs rounded px-1.5 py-1 input-dark"
+                          >
+                            <option value="">—</option>
+                            {DYNAMIC_BUFFER_PCTS.map(p => (
+                              <option key={p} value={p}>{p}%</option>
+                            ))}
+                          </select>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
-              <div className="flex items-center gap-2 flex-wrap">
+
+              <div className="flex flex-col gap-2 w-full rounded-lg border border-white/[0.08] p-3"
+                   style={{ background: 'rgba(255,255,255,0.02)' }}>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-gray-400 uppercase tracking-wide">
+                    Merge Rules ({selectedMergeRules.size}/{mergeRules.length} selected
+                    {totalMergeExceptions > 0 ? ` · ${activeMergeExceptions}/${totalMergeExceptions} exceptions` : ''})
+                  </span>
+                  {mergeRules.length > 0 && (
+                    <button
+                      onClick={toggleAllMergeRules}
+                      className="text-xs text-violet-400 hover:text-violet-300 font-medium"
+                    >
+                      {selectedMergeRules.size === mergeRules.length ? 'Deselect all' : 'Select all'}
+                    </button>
+                  )}
+                </div>
+
                 {mergeRulesLoading && (
                   <span className="text-xs text-gray-400">Loading rules…</span>
                 )}
-                {mergeRules.map(rule => (
-                  <label key={rule.id} className="flex items-center gap-1.5 cursor-pointer select-none">
-                    <span
-                      onClick={() => setSelectedMergeRules(prev => {
-                        const next = new Set(prev);
-                        next.has(rule.id) ? next.delete(rule.id) : next.add(rule.id);
-                        return next;
-                      })}
-                      className={`w-3.5 h-3.5 rounded flex-shrink-0 flex items-center justify-center border transition-colors ${
-                        selectedMergeRules.has(rule.id)
-                          ? 'bg-violet-600 border-violet-600'
-                          : 'bg-white/[0.06] border-white/[0.15]'
-                      }`}
-                    >
-                      {selectedMergeRules.has(rule.id) && (
-                        <svg viewBox="0 0 10 8" className="w-2 h-2 fill-none stroke-white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M1 4l2.5 2.5L9 1"/>
-                        </svg>
+                {!mergeRulesLoading && mergeRules.length === 0 && (
+                  <span className="text-xs text-gray-500">No merge rules defined yet.</span>
+                )}
+
+                {mergeRules.map(rule => {
+                  const ruleChecked = selectedMergeRules.has(rule.id);
+                  const exceptions  = rule.exceptions || [];
+                  return (
+                    <div key={rule.id}>
+                      <div
+                        onClick={() => toggleMergeRule(rule)}
+                        className="w-full flex items-start gap-3 p-2.5 rounded-lg cursor-pointer transition-all"
+                        style={ruleChecked
+                          ? { background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.35)' }
+                          : { background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}
+                      >
+                        <span className={`mt-0.5 w-4 h-4 rounded flex-shrink-0 flex items-center justify-center border transition-colors ${
+                          ruleChecked ? 'bg-violet-600 border-violet-600' : 'bg-white/[0.06] border-white/[0.15]'
+                        }`}>
+                          {ruleChecked && (
+                            <svg viewBox="0 0 10 8" className="w-2 h-2 fill-none stroke-white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M1 4l2.5 2.5L9 1"/>
+                            </svg>
+                          )}
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className={`text-xs font-bold ${ruleChecked ? 'text-violet-400' : 'text-gray-500'}`}>
+                              #{rule.rule_order ?? rule.id}
+                            </span>
+                            <span className={`text-xs font-medium ${ruleChecked ? 'text-white' : 'text-gray-400'}`}>
+                              {rule.name}
+                            </span>
+                          </div>
+                          {rule.description && (
+                            <span className="text-xs text-gray-500">{rule.description.split('\n')[0]}</span>
+                          )}
+                        </div>
+                      </div>
+
+                      {ruleChecked && exceptions.length > 0 && (
+                        <div className="ml-7 mt-1 space-y-1">
+                          {exceptions.map(exc => {
+                            const excChecked = selectedMergeExceptions.has(exc.id);
+                            return (
+                              <div
+                                key={exc.id}
+                                onClick={() => toggleMergeException(exc.id)}
+                                className="flex items-center gap-2 px-2.5 py-1.5 rounded-md cursor-pointer transition-all"
+                                style={excChecked
+                                  ? { background: 'rgba(139,92,246,0.08)', border: '1px solid rgba(139,92,246,0.25)' }
+                                  : { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}
+                              >
+                                <span className={`w-3.5 h-3.5 rounded flex-shrink-0 flex items-center justify-center border transition-colors ${
+                                  excChecked ? 'bg-violet-500 border-violet-500' : 'bg-white/[0.06] border-white/[0.15]'
+                                }`}>
+                                  {excChecked && (
+                                    <svg viewBox="0 0 10 8" className="w-2 h-2 fill-none stroke-white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                      <path d="M1 4l2.5 2.5L9 1"/>
+                                    </svg>
+                                  )}
+                                </span>
+                                <span className={`text-xs ${excChecked ? 'text-violet-300' : 'text-gray-500 line-through'}`}>
+                                  {exc.name}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
                       )}
-                    </span>
-                    <span className="text-xs text-gray-300">#{rule.rule_order ?? rule.id}</span>
-                  </label>
-                ))}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}

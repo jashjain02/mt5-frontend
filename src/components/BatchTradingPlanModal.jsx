@@ -211,10 +211,12 @@ export default function BatchTradingPlanModal({ ts, symbol, timeframe, barDetail
               </button>
             </div>
             <div className="overflow-y-auto p-4 flex-1">
-              {prevRows?.length > 0 && (
+              {(prevRows?.length > 0 || currentRow) && (
                 <div className="mb-4 rounded-xl overflow-hidden" style={{ border: '1px solid rgba(255,255,255,0.07)', background: 'rgba(255,255,255,0.03)' }}>
                   <div className="px-3 py-2 text-xs font-semibold text-gray-400" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-                    Preceding {prevRows.length} row{prevRows.length > 1 ? 's' : ''}{currentRow ? ' + current' : ''}
+                    {prevRows?.length > 0
+                      ? `Preceding ${prevRows.length} row${prevRows.length > 1 ? 's' : ''}${currentRow ? ' + current' : ''}`
+                      : 'Current bar'}
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs">
@@ -231,7 +233,7 @@ export default function BatchTradingPlanModal({ ts, symbol, timeframe, barDetail
                         </tr>
                       </thead>
                       <tbody>
-                        {prevRows.map((r, i) => (
+                        {(prevRows || []).map((r, i) => (
                           <tr key={i} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)', background: r.is_merged ? 'rgba(251,191,36,0.06)' : 'transparent' }}>
                             <td className="px-3 py-2 font-mono text-gray-300 whitespace-nowrap">{fmtTs(r.bar_end_uk)}</td>
                             <td className="px-3 py-2 text-center">
