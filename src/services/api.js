@@ -492,6 +492,26 @@ class ApiService {
     });
   }
 
+  // ── Live Trading Settings ─────────────────────────────────────────────────
+
+  async getLiveThresholdSettings() {
+    return this.request('/live-settings/threshold', { method: 'GET' });
+  }
+
+  async saveLiveThresholdSettings(payload) {
+    return this.request('/live-settings/threshold', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async saveLiveExceptionOverride(exceptionId, payload) {
+    return this.request(`/live-settings/exception-overrides/${exceptionId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
   async startExecutor(params) {
     return this.request('/execute/start', {
       method: 'POST',

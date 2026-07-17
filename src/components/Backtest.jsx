@@ -10,6 +10,7 @@ import {
 } from 'recharts';
 import api from '../services/api';
 import BatchTradingPlanModal from './BatchTradingPlanModal';
+import { DYNAMIC_BUFFER_PCTS, DEFAULT_DYNAMIC_BRACKETS, bracketLabel } from '../utils/mergeThresholdBrackets';
 
 /* ─── Option sets ──────────────────────────────────────────────────────────── */
 const SYMBOLS = [
@@ -34,26 +35,6 @@ const MODELLING_OPTS = [
 const CURRENCIES  = ['USD','EUR','GBP','JPY','CHF','AUD','CAD'];
 const LEVERAGES   = ['1:1','1:2','1:5','1:10','1:25','1:50','1:100','1:200','1:500','1:1000'];
 const FORWARD_OPTS = ['No','1/4 of test range','1/3 of test range','1/2 of test range','From date'];
-
-// Dynamic (range-based) buffer: each row of DEFAULT_DYNAMIC_BRACKETS covers an
-// abs_range band (price points, half-open [min, max)); the user assigns one of
-// these Fibonacci pcts to each band. The last row is open-ended (max: null).
-const DYNAMIC_BUFFER_PCTS = [14.6, 23.6, 38.2, 61.8, 100, 138.2, 161.8, 261.8, 423.6];
-const DEFAULT_DYNAMIC_BRACKETS = [
-  { min: 0,   max: 5   },
-  { min: 5,   max: 10  },
-  { min: 10,  max: 20  },
-  { min: 20,  max: 30  },
-  { min: 30,  max: 40  },
-  { min: 40,  max: 50  },
-  { min: 50,  max: 60  },
-  { min: 60,  max: 70  },
-  { min: 70,  max: 80  },
-  { min: 80,  max: 90  },
-  { min: 90,  max: 100 },
-  { min: 100, max: null },
-].map(b => ({ ...b, pct: null }));
-const bracketLabel = (b) => (b.max == null ? `> ${b.min}` : `${b.min} – ${b.max}`);
 
 /* ─── Date helpers ─────────────────────────────────────────────────────────── */
 const toYMD = (d) => d.toISOString().slice(0, 10);
