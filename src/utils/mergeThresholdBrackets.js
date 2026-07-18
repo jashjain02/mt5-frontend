@@ -59,3 +59,52 @@ export const LEVEL_OPTIONS = [
   { value: '161_80', label: '161.8%' },
   { value: '261_80', label: '261.8%' },
 ];
+
+// Station dropdown options for the NUTP/NDTP zone-mapping admin screen
+// (NutpNdtpZoneRules.jsx). Value strings match the "RC_38_20"/"FC_14_60"
+// convention already used above and in the backend (merge_eval_context.py's
+// lookup maps, nutp_ndtp_zone_rule_model.py).
+//
+// STATION_OPTIONS (17 entries incl. 423.60%) is for zone_low/zone_high
+// endpoint pickers. SL_STATION_OPTIONS excludes both channels' 423.60%
+// station, since no TVHS/TVLS threshold exists beyond the top level.
+export const STATION_OPTIONS = [
+  { value: 'RC_14_60',  label: 'RC 14.6%'  },
+  { value: 'RC_23_60',  label: 'RC 23.6%'  },
+  { value: 'RC_38_20',  label: 'RC 38.2%'  },
+  { value: 'RC_61_80',  label: 'RC 61.8%'  },
+  { value: 'RC_100_00', label: 'RC 100%'   },
+  { value: 'RC_138_20', label: 'RC 138.2%' },
+  { value: 'RC_161_80', label: 'RC 161.8%' },
+  { value: 'RC_261_80', label: 'RC 261.8%' },
+  { value: 'RC_423_60', label: 'RC 423.6%' },
+  { value: 'FC_14_60',  label: 'FC 14.6%'  },
+  { value: 'FC_23_60',  label: 'FC 23.6%'  },
+  { value: 'FC_38_20',  label: 'FC 38.2%'  },
+  { value: 'FC_61_80',  label: 'FC 61.8%'  },
+  { value: 'FC_100_00', label: 'FC 100%'   },
+  { value: 'FC_138_20', label: 'FC 138.2%' },
+  { value: 'FC_161_80', label: 'FC 161.8%' },
+  { value: 'FC_261_80', label: 'FC 261.8%' },
+  { value: 'FC_423_60', label: 'FC 423.6%' },
+];
+
+export const SL_STATION_OPTIONS = STATION_OPTIONS.filter(o => !o.value.endsWith('423_60'));
+
+// Merged "station + TVHS/TVLS" dropdown for the SL picker — one flat list of
+// 28 options (7 levels x 2 channels x 2 tables; 423.60% excluded, no
+// threshold beyond it) so the user picks the exact threshold in one go
+// instead of a station + a separate above/below toggle. Each option's value
+// encodes both fields as "STATION|table" (table: "above"=TVHS, "below"=TVLS);
+// split on "|" when saving a rule.
+export const SL_STATION_TABLE_OPTIONS = SL_STATION_OPTIONS.flatMap(({ value, label }) => ([
+  { value: `${value}|above`, label: `${label} TVHS` },
+  { value: `${value}|below`, label: `${label} TVLS` },
+]));
+
+export const encodeSlOption = (station, table) => (station != null && table != null ? `${station}|${table}` : '');
+export const decodeSlOption = (encoded) => {
+  if (!encoded) return { sl_station: null, sl_table: null };
+  const [sl_station, sl_table] = encoded.split('|');
+  return { sl_station, sl_table };
+};

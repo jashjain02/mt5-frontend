@@ -165,16 +165,18 @@ export const transformApiDataToTradingPlan = (apiRecord) => {
   };
 
   const nutpObj = (() => {
-    // Double action: prefer the backend's M1-first-fire-instant computation
-    // (batch_merge_service.py / double_action_service.py) over re-deriving
-    // from bar-close values here — the backend has sub-bar precision this
-    // client-side path can't reproduce.
-    if (apiRecord.double_action && apiRecord.nutp_price_override != null) {
+    // Prefer the backend's computation (trading_plan_signal.compute_stoploss,
+    // config-driven via the NUTP/NDTP zone rules admin screen) over re-deriving
+    // from bar-close values here — populated for every fired bar, not just
+    // double-action ones; this client-side formula is now only a fallback for
+    // any record missing the override (e.g. older cached data, or the
+    // live/historical TradingPlan.jsx path, which never sets these fields).
+    if (apiRecord.fired === undefined || !apiRecord.fired) return null;
+    if ([3, 6, 8].includes(apiRecord.rule_order)) return null;
+    if (apiRecord.nutp_price_override != null) {
       const price = apiRecord.nutp_price_override;
       return { price, ...findPricePosition(price, rcRows, fcRows), label: 'NUTP' };
     }
-    if (apiRecord.fired === undefined || !apiRecord.fired) return null;
-    if ([3, 6, 8].includes(apiRecord.rule_order)) return null;
     const price = computeNutpPrice(
       apiRecord.nutp_jgd, apiRecord.nutp_jwd,
       apiRecord.nutp_prev_jgd, apiRecord.nutp_prev_jwd,
@@ -185,12 +187,12 @@ export const transformApiDataToTradingPlan = (apiRecord) => {
   })();
 
   const ndtpObj = (() => {
-    if (apiRecord.double_action && apiRecord.ndtp_price_override != null) {
+    if (apiRecord.fired === undefined || !apiRecord.fired) return null;
+    if ([3, 6, 8].includes(apiRecord.rule_order)) return null;
+    if (apiRecord.ndtp_price_override != null) {
       const price = apiRecord.ndtp_price_override;
       return { price, ...findPricePosition(price, rcRows, fcRows), label: 'NDTP' };
     }
-    if (apiRecord.fired === undefined || !apiRecord.fired) return null;
-    if ([3, 6, 8].includes(apiRecord.rule_order)) return null;
     const price = computeNdtpPrice(
       apiRecord.nutp_jgd, apiRecord.nutp_jwd,
       apiRecord.nutp_prev_jgd, apiRecord.nutp_prev_jwd
@@ -200,7 +202,9 @@ export const transformApiDataToTradingPlan = (apiRecord) => {
   })();
 
   const stoplossObj = (() => {
-    if (apiRecord.double_action && apiRecord.sl_price_override != null) {
+    // NUTP/NDTP (and therefore SL) don't conceptually apply to JGD/JWD-actor
+    // rules — same exclusion nutpObj/ndtpObj enforce above.
+    if (apiRecord.fired && !([3, 6, 8].includes(apiRecord.rule_order)) && apiRecord.sl_price_override != null) {
       const price = apiRecord.sl_price_override;
       return { price, ...findPricePosition(price, rcRows, fcRows), label: 'SL' };
     }

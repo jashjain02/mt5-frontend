@@ -485,10 +485,63 @@ class ApiService {
     return this.request('/merge-rules/variables', { method: 'GET' });
   }
 
+  // ── NUTP/NDTP Zone Rules CRUD ─────────────────────────────────────────────
+
+  async getNutpNdtpZoneRules() {
+    return this.request('/nutp-ndtp-zone-rules/', { method: 'GET' });
+  }
+
+  async getNutpNdtpZoneStations() {
+    return this.request('/nutp-ndtp-zone-rules/stations', { method: 'GET' });
+  }
+
+  async createNutpNdtpZoneRule(payload) {
+    return this.request('/nutp-ndtp-zone-rules', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async updateNutpNdtpZoneRule(id, payload) {
+    return this.request(`/nutp-ndtp-zone-rules/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async deleteNutpNdtpZoneRule(id) {
+    return this.request(`/nutp-ndtp-zone-rules/${id}`, { method: 'DELETE' });
+  }
+
+  async toggleNutpNdtpZoneRule(id) {
+    return this.request(`/nutp-ndtp-zone-rules/${id}/toggle`, { method: 'PATCH' });
+  }
+
+  async reorderNutpNdtpZoneRules(items) {
+    // items: [{id, zone_order}, ...]
+    return this.request('/nutp-ndtp-zone-rules/reorder', {
+      method: 'POST',
+      body: JSON.stringify(items),
+    });
+  }
+
   async runBacktest(params) {
     return this.request('/backtest/run', {
       method: 'POST',
       body: JSON.stringify(params),
+    });
+  }
+
+  // ── Lookback Settings ─────────────────────────────────────────────────────
+
+  async getLookbackSettings() {
+    return this.request('/lookback-settings/', { method: 'GET' });
+  }
+
+  async updateLookbackSetting(timeframe, lookback_plans) {
+    return this.request(`/lookback-settings/${timeframe}`, {
+      method: 'PUT',
+      body: JSON.stringify({ lookback_plans }),
     });
   }
 

@@ -24,6 +24,7 @@ import {
   TestTube2,
   BookOpen,
   Hash,
+  Settings as SettingsIcon,
 } from 'lucide-react';
 import {
   BarChart,
@@ -48,6 +49,7 @@ import MergeRules from '../components/MergeRules';
 import Backtest from '../components/Backtest';
 import Execute from '../components/Execute';
 import TradeJournal from '../components/TradeJournal';
+import Settings from '../components/Settings';
 
 /* ─────────────────────────────────────────────────────────
    P&L Chart Data
@@ -104,6 +106,7 @@ const TAB_SUBTITLES = {
   'merge-history': 'Merged trade history records',
   'merged-data':   'Side-by-side raw vs recomputed values for merged bars',
   'merge-rules':   'Configure merge rule logic',
+  settings:        'Global configuration',
   'merge-testing': 'Test merge rule configurations',
   'number-of-instances': 'Check how often each rule fires',
   backtest:        'Test trading strategies with historical market data',
@@ -341,6 +344,7 @@ const Dashboard = ({ onLogout }) => {
     { id: 'backtest',      label: 'Backtest',      icon: TestTube2 },
     { id: 'execute',       label: 'Execute',       icon: Zap },
     { id: 'journal',       label: 'Trade Journal', icon: BookOpen },
+    { id: 'settings',      label: 'Settings',      icon: SettingsIcon },
   ];
 
   const renderContent = () => {
@@ -357,6 +361,7 @@ const Dashboard = ({ onLogout }) => {
       case 'backtest':      return <Backtest />;
       case 'execute':       return <Execute />;
       case 'journal':       return <TradeJournal />;
+      case 'settings':      return <Settings />;
       default:              return <DashboardContent />;
     }
   };
