@@ -86,6 +86,7 @@ function buildApiRecordFromBarDetail(bd) {
     // the timeline below (first_direction/second_direction) shows both.
     direction:       bd.direction,
     rule_order:      bd.rule_no ?? null,
+    actor_type:      bd.actor_type ?? null,
     current_d_pat:   bd.d_pat,
     // NUTP / NDTP inputs — fired bar's JGD/JWD as current, plan bar's as prev
     nutp_jgd:      bd.utp,

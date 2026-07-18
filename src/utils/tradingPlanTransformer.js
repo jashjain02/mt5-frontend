@@ -172,7 +172,7 @@ export const transformApiDataToTradingPlan = (apiRecord) => {
     // any record missing the override (e.g. older cached data, or the
     // live/historical TradingPlan.jsx path, which never sets these fields).
     if (apiRecord.fired === undefined || !apiRecord.fired) return null;
-    if ([3, 6, 8].includes(apiRecord.rule_order)) return null;
+    if (apiRecord.actor_type === 'JGD_JWD') return null;
     if (apiRecord.nutp_price_override != null) {
       const price = apiRecord.nutp_price_override;
       return { price, ...findPricePosition(price, rcRows, fcRows), label: 'NUTP' };
@@ -188,7 +188,7 @@ export const transformApiDataToTradingPlan = (apiRecord) => {
 
   const ndtpObj = (() => {
     if (apiRecord.fired === undefined || !apiRecord.fired) return null;
-    if ([3, 6, 8].includes(apiRecord.rule_order)) return null;
+    if (apiRecord.actor_type === 'JGD_JWD') return null;
     if (apiRecord.ndtp_price_override != null) {
       const price = apiRecord.ndtp_price_override;
       return { price, ...findPricePosition(price, rcRows, fcRows), label: 'NDTP' };
@@ -204,7 +204,7 @@ export const transformApiDataToTradingPlan = (apiRecord) => {
   const stoplossObj = (() => {
     // NUTP/NDTP (and therefore SL) don't conceptually apply to JGD/JWD-actor
     // rules — same exclusion nutpObj/ndtpObj enforce above.
-    if (apiRecord.fired && !([3, 6, 8].includes(apiRecord.rule_order)) && apiRecord.sl_price_override != null) {
+    if (apiRecord.fired && apiRecord.actor_type !== 'JGD_JWD' && apiRecord.sl_price_override != null) {
       const price = apiRecord.sl_price_override;
       return { price, ...findPricePosition(price, rcRows, fcRows), label: 'SL' };
     }
@@ -280,7 +280,7 @@ export const transformApiDataToTradingPlan = (apiRecord) => {
       newLow: apiRecord.new_low_target,
       action: apiRecord.fired === undefined ? null
         : !apiRecord.fired ? 'MERGED'
-        : [3, 6, 8].includes(apiRecord.rule_order) ? 'HOLD'
+        : apiRecord.actor_type === 'JGD_JWD' ? 'HOLD'
         : apiRecord.direction === 'ABOVE' ? 'BUY'
         : apiRecord.direction === 'BELOW' ? 'SELL'
         : 'HOLD',
