@@ -325,7 +325,7 @@ function LiveThresholdCard() {
       if (mode === 'dynamic') {
         payload = {
           threshold_mode: 'dynamic',
-          dynamic_buffer_brackets: brackets.map(b => ({ min: b.min, max: b.max, pct: (b.pct ?? 14.6) / 100 })),
+          dynamic_buffer_brackets: brackets.map(b => ({ min: b.min, max: b.max, pct: Math.round((b.pct ?? 14.6) * 10) / 1000 })),
         };
       } else {
         const parsed = preset === 'custom' ? parseFloat(customPct) / 100 : parseFloat(preset);

@@ -723,7 +723,7 @@ export default function Backtest() {
     let mergeDynamicBufferBrackets = null;
     if (useMergeRules) {
       if (mergeThreshold === 'dynamic') {
-        mergeDynamicBufferBrackets = mergeDynamicBrackets.map(b => ({ min: b.min, max: b.max, pct: (b.pct ?? 14.6) / 100 }));
+        mergeDynamicBufferBrackets = mergeDynamicBrackets.map(b => ({ min: b.min, max: b.max, pct: Math.round((b.pct ?? 14.6) * 10) / 1000 }));
       } else {
         parsedMergeThreshold = mergeThreshold === 'custom'
           ? parseFloat(customMergeThreshold) / 100
