@@ -263,7 +263,7 @@ export default function MergeTesting() {
       let dynamicBufferBrackets = null;
 
       if (threshold === 'dynamic') {
-        dynamicBufferBrackets = dynamicBrackets.map(b => ({ min: b.min, max: b.max, pct: (b.pct ?? 14.6) / 100 }));
+        dynamicBufferBrackets = dynamicBrackets.map(b => ({ min: b.min, max: b.max, pct: Math.round((b.pct ?? 14.6) * 10) / 1000 }));
       } else {
         parsedThreshold = threshold === 'custom'
           ? parseFloat(customThreshold) / 100
@@ -1030,7 +1030,11 @@ export default function MergeTesting() {
                                           </td>
                                           <td className="pr-3 py-1">
                                             <button
-                                              onClick={() => setTradingPlan({ ts: bd.plan_bar_ts, rowId: rows[idx].id, barDetail: bd, prevRows: rows.slice(Math.max(0, idx - 3), idx), currentRow: rows[idx] })}
+                                              onClick={() => setTradingPlan({ ts: bd.plan_bar_ts, rowId: bi === row.bar_details.length - 1 ? rows[idx].id : null, barDetail: bd, prevRows: rows.slice(Math.max(0, idx - 3), idx), currentRow: {
+                                                bar_end_uk: bd.ts, is_merged: false, bars_count: 1,
+                                                high: bd.high, low: bd.low, close: bd.close,
+                                                d_pat: bd.d_pat, jgd: bd.utp, jwd: bd.dtp,
+                                              } })}
                                               style={{ background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.25)', color: '#10b981' }}
                                               className="rounded px-1.5 py-0.5 text-[10px] font-medium hover:bg-emerald-500/20 transition-colors"
                                             >

@@ -80,12 +80,24 @@ function buildApiRecordFromBarDetail(bd) {
     // New High / New Low / Action / D_Pat panel — sourced from this bar's own evaluation result
     new_high_target: bd.new_high_target,
     new_low_target:  bd.new_low_target,
+    // Resolved % behind NEW HIGH/NEW LOW (shared by both sides) — present
+    // for every bar_detail, Merge Testing included (see merge_chain_step.py).
+    effective_threshold: bd.effective_threshold ?? null,
+    // OG New High / OG New Low (+ the % actually used) — Cumulative-only
+    // fields (see cumulative_merge_service.py's _process_cumulative_bar).
+    // undefined on every Merge Testing bar_detail, so this is a harmless
+    // no-op there.
+    og_new_high: bd.og_new_high ?? null,
+    og_new_low:  bd.og_new_low ?? null,
+    og_high_pct_used: bd.og_high_pct_used ?? null,
+    og_low_pct_used:  bd.og_low_pct_used ?? null,
     fired:           bd.fired,
     // direction/rule_order stay the row's primary (FINAL) action — the second
     // action when double_action fired, same as everywhere else in the UI —
     // the timeline below (first_direction/second_direction) shows both.
     direction:       bd.direction,
     rule_order:      bd.rule_no ?? null,
+    actor_type:      bd.actor_type ?? null,
     current_d_pat:   bd.d_pat,
     // NUTP / NDTP inputs — fired bar's JGD/JWD as current, plan bar's as prev
     nutp_jgd:      bd.utp,
@@ -125,7 +137,14 @@ const fmtNum = (v, decimals = 2) => {
   return Number(v).toFixed(decimals);
 };
 
-export default function BatchTradingPlanModal({ ts, symbol, timeframe, barDetail, prevRows, currentRow, sessionId, rowId, onClose }) {
+export default function BatchTradingPlanModal({
+  ts, symbol, timeframe, barDetail, prevRows, currentRow, sessionId, rowId, onClose,
+  // Optional override so sibling batch-testing screens (e.g. Cumulative) can
+  // point this same modal/diagram at their own session's intrabar-events
+  // endpoint instead of Merge Testing's. Defaults to Merge Testing's own
+  // fetcher, so existing callers are unaffected.
+  fetchIntrabarEvents = (sid, rid) => api.getIntrabarEvents(sid, rid),
+}) {
   const [planData, setPlanData] = useState(null);
   const [loading, setLoading]  = useState(false);
   const [error, setError]      = useState(null);
@@ -138,7 +157,7 @@ export default function BatchTradingPlanModal({ ts, symbol, timeframe, barDetail
     setIntrabarEvents(null);
     if (!sessionId || !rowId) return;
     let cancelled = false;
-    api.getIntrabarEvents(sessionId, rowId)
+    fetchIntrabarEvents(sessionId, rowId)
       .then(res => { if (!cancelled && res?.success) setIntrabarEvents(res); })
       .catch(() => {});
     return () => { cancelled = true; };

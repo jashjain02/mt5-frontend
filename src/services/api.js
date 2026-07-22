@@ -434,6 +434,67 @@ class ApiService {
     });
   }
 
+  // ── Cumulative endpoints ─────────────────────────────────────────────────
+
+  async runCumulativeAnalysis(payload) {
+    return this.request('/cumulative-analysis/run', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async getCumulativeSession(sessionId) {
+    return this.request(`/cumulative-analysis/session/${sessionId}`, {
+      method: 'GET',
+    });
+  }
+
+  async getCumulativeResults(sessionId, options = {}) {
+    const params = new URLSearchParams({
+      limit:    options.limit    || 100,
+      after_id: options.afterId  || 0,
+    });
+    return this.request(`/cumulative-analysis/results/${sessionId}?${params.toString()}`, {
+      method: 'GET',
+    });
+  }
+
+  async getCumulativeIntrabarEvents(sessionId, rowId) {
+    return this.request(`/cumulative-analysis/intrabar-events/${sessionId}/${rowId}`, {
+      method: 'GET',
+    });
+  }
+
+  async getCumulativeSessions(options = {}) {
+    const params = new URLSearchParams();
+    if (options.symbol)    params.append('symbol',    options.symbol);
+    if (options.timeframe) params.append('timeframe', options.timeframe);
+    if (options.limit)     params.append('limit',     options.limit);
+    return this.request(`/cumulative-analysis/sessions?${params.toString()}`, {
+      method: 'GET',
+    });
+  }
+
+  async deleteCumulativeSession(sessionId) {
+    return this.request(`/cumulative-analysis/session/${sessionId}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async getCumulativeInstanceCounts(sessionId) {
+    return this.request(`/cumulative-analysis/instance-counts/${sessionId}`, {
+      method: 'GET',
+    });
+  }
+
+  async getCumulativeInstances(sessionId, { ruleOrder, exceptionOrder } = {}) {
+    const params = new URLSearchParams({ rule_order: ruleOrder });
+    if (exceptionOrder != null) params.append('exception_order', exceptionOrder);
+    return this.request(`/cumulative-analysis/instances/${sessionId}?${params.toString()}`, {
+      method: 'GET',
+    });
+  }
+
   // ── Merge Rules CRUD ──────────────────────────────────────────────────────
 
   async getMergeRules() {
@@ -485,10 +546,83 @@ class ApiService {
     return this.request('/merge-rules/variables', { method: 'GET' });
   }
 
+  // ── NUTP/NDTP Zone Rules CRUD ─────────────────────────────────────────────
+
+  async getNutpNdtpZoneRules() {
+    return this.request('/nutp-ndtp-zone-rules/', { method: 'GET' });
+  }
+
+  async getNutpNdtpZoneStations() {
+    return this.request('/nutp-ndtp-zone-rules/stations', { method: 'GET' });
+  }
+
+  async createNutpNdtpZoneRule(payload) {
+    return this.request('/nutp-ndtp-zone-rules', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async updateNutpNdtpZoneRule(id, payload) {
+    return this.request(`/nutp-ndtp-zone-rules/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async deleteNutpNdtpZoneRule(id) {
+    return this.request(`/nutp-ndtp-zone-rules/${id}`, { method: 'DELETE' });
+  }
+
+  async toggleNutpNdtpZoneRule(id) {
+    return this.request(`/nutp-ndtp-zone-rules/${id}/toggle`, { method: 'PATCH' });
+  }
+
+  async reorderNutpNdtpZoneRules(items) {
+    // items: [{id, zone_order}, ...]
+    return this.request('/nutp-ndtp-zone-rules/reorder', {
+      method: 'POST',
+      body: JSON.stringify(items),
+    });
+  }
+
   async runBacktest(params) {
     return this.request('/backtest/run', {
       method: 'POST',
       body: JSON.stringify(params),
+    });
+  }
+
+  // ── Lookback Settings ─────────────────────────────────────────────────────
+
+  async getLookbackSettings() {
+    return this.request('/lookback-settings/', { method: 'GET' });
+  }
+
+  async updateLookbackSetting(timeframe, lookback_plans) {
+    return this.request(`/lookback-settings/${timeframe}`, {
+      method: 'PUT',
+      body: JSON.stringify({ lookback_plans }),
+    });
+  }
+
+  // ── Live Trading Settings ─────────────────────────────────────────────────
+
+  async getLiveThresholdSettings() {
+    return this.request('/live-settings/threshold', { method: 'GET' });
+  }
+
+  async saveLiveThresholdSettings(payload) {
+    return this.request('/live-settings/threshold', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async saveLiveExceptionOverride(exceptionId, payload) {
+    return this.request(`/live-settings/exception-overrides/${exceptionId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
     });
   }
 

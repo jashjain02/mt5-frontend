@@ -24,6 +24,8 @@ import {
   TestTube2,
   BookOpen,
   Hash,
+  Layers,
+  Settings as SettingsIcon,
 } from 'lucide-react';
 import {
   BarChart,
@@ -43,11 +45,13 @@ import TradingPlan from '../components/TradingPlan';
 import MergeHistory from '../components/MergeHistory';
 import MergedData from '../components/MergedData';
 import MergeTesting from '../components/MergeTesting';
+import CumulativeTesting from '../components/CumulativeTesting';
 import NumberOfInstances from '../components/NumberOfInstances';
 import MergeRules from '../components/MergeRules';
 import Backtest from '../components/Backtest';
 import Execute from '../components/Execute';
 import TradeJournal from '../components/TradeJournal';
+import Settings from '../components/Settings';
 
 /* ─────────────────────────────────────────────────────────
    P&L Chart Data
@@ -104,6 +108,7 @@ const TAB_SUBTITLES = {
   'merge-history': 'Merged trade history records',
   'merged-data':   'Side-by-side raw vs recomputed values for merged bars',
   'merge-rules':   'Configure merge rule logic',
+  settings:        'Global configuration',
   'merge-testing': 'Test merge rule configurations',
   'number-of-instances': 'Check how often each rule fires',
   backtest:        'Test trading strategies with historical market data',
@@ -337,10 +342,12 @@ const Dashboard = ({ onLogout }) => {
     { id: 'merged-data',   label: 'Merged Data',  icon: GitCompare },
     { id: 'merge-rules',   label: 'Merge Rules',  icon: SlidersHorizontal },
     { id: 'merge-testing', label: 'Merge Testing',icon: FlaskConical },
+    { id: 'cumulative',    label: 'Cumulative',   icon: Layers },
     { id: 'number-of-instances', label: 'Number of Instances', icon: Hash },
     { id: 'backtest',      label: 'Backtest',      icon: TestTube2 },
     { id: 'execute',       label: 'Execute',       icon: Zap },
     { id: 'journal',       label: 'Trade Journal', icon: BookOpen },
+    { id: 'settings',      label: 'Settings',      icon: SettingsIcon },
   ];
 
   const renderContent = () => {
@@ -353,10 +360,12 @@ const Dashboard = ({ onLogout }) => {
       case 'merged-data':   return <MergedData />;
       case 'merge-rules':   return <MergeRules />;
       case 'merge-testing': return <MergeTesting />;
+      case 'cumulative':    return <CumulativeTesting />;
       case 'number-of-instances': return <NumberOfInstances />;
       case 'backtest':      return <Backtest />;
       case 'execute':       return <Execute />;
       case 'journal':       return <TradeJournal />;
+      case 'settings':      return <Settings />;
       default:              return <DashboardContent />;
     }
   };

@@ -127,7 +127,7 @@ export default function NumberOfInstances() {
       let dynamicBufferBrackets = null;
 
       if (threshold === 'dynamic') {
-        dynamicBufferBrackets = dynamicBrackets.map(b => ({ min: b.min, max: b.max, pct: (b.pct ?? 14.6) / 100 }));
+        dynamicBufferBrackets = dynamicBrackets.map(b => ({ min: b.min, max: b.max, pct: Math.round((b.pct ?? 14.6) * 10) / 1000 }));
       } else {
         parsedThreshold = threshold === 'custom'
           ? parseFloat(customThreshold) / 100

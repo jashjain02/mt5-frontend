@@ -5,6 +5,7 @@ import {
   Circle, CheckCircle2, AlertCircle, Clock, MousePointerClick,
 } from 'lucide-react';
 import api from '../services/api';
+import { DYNAMIC_BUFFER_PCTS, DEFAULT_DYNAMIC_BRACKETS, bracketLabel } from '../utils/mergeThresholdBrackets';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 const WS_URL   = API_BASE.replace(/^http/, 'ws') + '/execute/ws';
@@ -274,6 +275,167 @@ function ManualTradePanel({ accounts }) {
 }
 
 
+/* ─── Live Threshold panel ───────────────────────────────────────────────── */
+function LiveThresholdCard() {
+  const [loading, setLoading] = useState(true);
+  const [saving,  setSaving]  = useState(false);
+  const [notice,  setNotice]  = useState(null);
+  const [savedSettings, setSavedSettings] = useState(null); // last-saved, for the summary line
+
+  const [mode,       setMode]       = useState('fixed');   // 'fixed' | 'dynamic'
+  const [preset,     setPreset]     = useState('0.146');   // '0.073' | '0.146' | 'custom' (UI-only sentinel)
+  const [customPct,  setCustomPct]  = useState('');
+  const [brackets,   setBrackets]   = useState(() => DEFAULT_DYNAMIC_BRACKETS.map(b => ({ ...b })));
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const resp = await api.getLiveThresholdSettings();
+        const s = resp?.settings;
+        if (s) {
+          setSavedSettings(s);
+          if (s.threshold_mode === 'dynamic') {
+            setMode('dynamic');
+            if (s.dynamic_buffer_brackets?.length === 12) {
+              setBrackets(s.dynamic_buffer_brackets.map(b => ({
+                ...b, pct: b.pct != null ? +(b.pct * 100).toFixed(1) : null,
+              })));
+            }
+          } else {
+            setMode('fixed');
+            const v = s.threshold_value ?? 0.146;
+            if (String(v) === '0.073' || String(v) === '0.146') {
+              setPreset(String(v));
+            } else {
+              setPreset('custom');
+              setCustomPct(String(+(v * 100).toFixed(1)));
+            }
+          }
+        }
+      } catch { /* silent — defaults apply */ }
+      finally { setLoading(false); }
+    })();
+  }, []);
+
+  const handleSave = async () => {
+    setSaving(true);
+    setNotice(null);
+    try {
+      let payload;
+      if (mode === 'dynamic') {
+        payload = {
+          threshold_mode: 'dynamic',
+          dynamic_buffer_brackets: brackets.map(b => ({ min: b.min, max: b.max, pct: Math.round((b.pct ?? 14.6) * 10) / 1000 })),
+        };
+      } else {
+        const parsed = preset === 'custom' ? parseFloat(customPct) / 100 : parseFloat(preset);
+        if (!parsed || parsed <= 0 || parsed > 1) {
+          setNotice({ ok: false, msg: 'Invalid threshold value.' });
+          setSaving(false);
+          return;
+        }
+        payload = { threshold_mode: 'fixed', threshold_value: parsed };
+      }
+      const resp = await api.saveLiveThresholdSettings(payload);
+      setSavedSettings(resp?.settings);
+      setNotice({ ok: true, msg: 'Saved — live trading picks this up from the next bar close.' });
+    } catch (err) {
+      setNotice({ ok: false, msg: err.message || 'Failed to save.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const summary = savedSettings
+    ? (savedSettings.threshold_mode === 'dynamic'
+        ? 'Currently live: Dynamic (by range)'
+        : `Currently live: ${((savedSettings.threshold_value ?? 0.146) * 100).toFixed(1)}%`)
+    : 'Currently live: 14.6% (default)';
+
+  const selCls = (active) => `px-3 py-1 rounded-lg text-xs font-medium border transition-all ${
+    active ? 'border-accent/50 bg-accent/[0.10] text-accent' : 'text-gray-300 border-white/10 hover:border-accent/50'
+  }`;
+
+  return (
+    <div className="card-dark p-5">
+      <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
+        <h3 className="text-sm font-semibold text-text-base">Live Threshold</h3>
+        <span className="text-xs text-text-dim">{summary}</span>
+      </div>
+      {loading ? (
+        <p className="text-xs text-text-dim">Loading…</p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center gap-2 flex-wrap">
+            {['0.073', '0.146'].map(v => (
+              <button key={v} onClick={() => { setMode('fixed'); setPreset(v); }}
+                className={selCls(mode === 'fixed' && preset === v)}>
+                {v === '0.073' ? '7.3%' : '14.6%'}
+              </button>
+            ))}
+            <button onClick={() => { setMode('fixed'); setPreset('custom'); }}
+              className={selCls(mode === 'fixed' && preset === 'custom')}>
+              Custom
+            </button>
+            {mode === 'fixed' && preset === 'custom' && (
+              <div className="flex items-center gap-1">
+                <input
+                  type="number" min="0.1" max="100" step="0.1"
+                  value={customPct} onChange={e => setCustomPct(e.target.value)}
+                  placeholder="e.g. 10" className="input-dark w-20 text-xs"
+                />
+                <span className="text-xs text-white">%</span>
+              </div>
+            )}
+            <button onClick={() => setMode('dynamic')} className={selCls(mode === 'dynamic')}>
+              Dynamic (by range)
+            </button>
+          </div>
+
+          {mode === 'dynamic' && (
+            <div className="rounded-lg border border-white/[0.08] p-3" style={{ background: 'rgba(255,255,255,0.02)' }}>
+              <p className="text-xs text-gray-400 mb-2">
+                Buffer % is picked per bar from the band its ABS-RANGE falls into.
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                {brackets.map((b, i) => (
+                  <div key={i} className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-md" style={{ background: 'rgba(255,255,255,0.04)' }}>
+                    <span className="text-xs text-gray-300 whitespace-nowrap">{bracketLabel(b)}</span>
+                    <select
+                      value={b.pct ?? ''}
+                      onChange={e => {
+                        const pct = e.target.value === '' ? null : parseFloat(e.target.value);
+                        setBrackets(prev => prev.map((row, idx) => idx === i ? { ...row, pct } : row));
+                      }}
+                      className="text-xs rounded px-1.5 py-1 input-dark"
+                    >
+                      <option value="">—</option>
+                      {DYNAMIC_BUFFER_PCTS.map(p => <option key={p} value={p}>{p}%</option>)}
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center gap-3">
+            <button
+              onClick={handleSave} disabled={saving}
+              className="btn-accent px-4 py-1.5 rounded-xl text-xs font-semibold disabled:opacity-50"
+            >
+              {saving ? 'Saving…' : 'Save'}
+            </button>
+            {notice && (
+              <span className={`text-xs ${notice.ok ? 'text-green-400' : 'text-red-400'}`}>{notice.msg}</span>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+
 /* ─── Shared UI ──────────────────────────────────────────────────────────── */
 const selectCls = 'input-dark appearance-none cursor-pointer pr-8 w-full';
 
@@ -466,6 +628,9 @@ export default function Execute() {
     >
       {/* ── Manual Trade panel ───────────────────────────────────────────── */}
       <ManualTradePanel accounts={accounts} />
+
+      {/* ── Live Threshold panel ─────────────────────────────────────────── */}
+      <LiveThresholdCard />
 
       {/* ── Config card ───────────────────────────────────────────────────── */}
       <div className="card-dark p-5">

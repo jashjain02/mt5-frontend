@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { SlidersHorizontal, ToggleLeft, ToggleRight, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
 import api from '../services/api';
+import { RC_CLOSE_LEVELS, FC_CLOSE_LEVELS, LEVEL_OPTIONS } from '../utils/mergeThresholdBrackets';
 
 // ── Spec metadata (immutable per spec) ──────────────────────────────────────
 
@@ -13,12 +14,13 @@ const RULE_META = {
   6: { plan: '2+2', actor: 'JWD', situation: '3+1' },
   7: { plan: '2+1', actor: 'UTP', situation: '2+2' },
   8: { plan: '2+1', actor: 'JGD', situation: '2+2' },
+  9: { plan: '2+1', actor: 'DTP', situation: '3+1' },
 };
 
 const RULE_GROUPS = [
-  { label: 'PATTERN: 3+1', ruleOrders: [1, 2, 3], accentClass: 'border-blue-600' },
-  { label: 'PATTERN: 2+2', ruleOrders: [4, 5, 6], accentClass: 'border-purple-600' },
-  { label: 'PATTERN: 2+1', ruleOrders: [7, 8],    accentClass: 'border-amber-600'  },
+  { label: 'PATTERN: 3+1', ruleOrders: [1, 2, 3],    accentClass: 'border-blue-600' },
+  { label: 'PATTERN: 2+2', ruleOrders: [4, 5, 6],    accentClass: 'border-purple-600' },
+  { label: 'PATTERN: 2+1', ruleOrders: [7, 8, 9],    accentClass: 'border-amber-600'  },
 ];
 
 const EXC_LABELS = ['Main', 'Exc A', 'Exc B', 'Exc C'];
@@ -47,22 +49,113 @@ function Toggle({ enabled, onToggle, disabled }) {
   );
 }
 
-function ExceptionRow({ exc, label, onToggle, toggling }) {
+function ExceptionRow({
+  exc, label, onToggle, toggling,
+  parentDirection, editingId, onEditToggle, onSaveOverride, savingOverride,
+}) {
+  const isEditing = editingId === exc.id;
+  const [closeFilter, setCloseFilter] = useState(exc.close_filter || '');
+  const [levelOverrides, setLevelOverrides] = useState(exc.level_overrides || {});
+
+  // Reset the draft to the saved values every time this exception's editor opens
+  useEffect(() => {
+    if (isEditing) {
+      setCloseFilter(exc.close_filter || '');
+      setLevelOverrides(exc.level_overrides || {});
+    }
+  }, [isEditing, exc.close_filter, exc.level_overrides]);
+
+  const closeLevelOptions = parentDirection === 'ABOVE' ? RC_CLOSE_LEVELS
+    : parentDirection === 'BELOW' ? FC_CLOSE_LEVELS
+    : [];
+  const levelSlots = exc.level_slots || [];
+  const canOverride = closeLevelOptions.length > 0 || levelSlots.length > 0;
+  const hasSavedOverride = !!exc.close_filter || Object.keys(exc.level_overrides || {}).length > 0;
+
   return (
-    <div className={`flex items-start gap-3 py-2 px-3 rounded
-      ${exc.is_enabled ? 'bg-gray-800/40' : 'bg-gray-900/30 opacity-60'}`}>
-      <span className="shrink-0 text-xs font-mono text-gray-400 w-12 pt-0.5">{label}</span>
-      <p className="flex-1 text-xs text-gray-300 leading-relaxed">{exc.description}</p>
-      <Toggle
-        enabled={exc.is_enabled}
-        onToggle={() => onToggle(exc.id)}
-        disabled={toggling === exc.id}
-      />
+    <div className={`rounded ${exc.is_enabled ? 'bg-gray-800/40' : 'bg-gray-900/30 opacity-60'}`}>
+      <div className="flex items-start gap-3 py-2 px-3">
+        <span className="shrink-0 text-xs font-mono text-gray-400 w-12 pt-0.5">{label}</span>
+        <p className="flex-1 text-xs text-gray-300 leading-relaxed">{exc.description}</p>
+        {hasSavedOverride && (
+          <span className="text-xs text-blue-400 shrink-0" title="Live override saved">●</span>
+        )}
+        {canOverride && (
+          <button
+            onClick={() => onEditToggle(isEditing ? null : exc.id)}
+            className="shrink-0 flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300"
+          >
+            <SlidersHorizontal size={12} /> Override
+          </button>
+        )}
+        <Toggle
+          enabled={exc.is_enabled}
+          onToggle={() => onToggle(exc.id)}
+          disabled={toggling === exc.id}
+        />
+      </div>
+
+      {isEditing && (
+        <div className="px-3 pb-3 pt-1 ml-12 space-y-2 border-t border-gray-800/60">
+          {closeLevelOptions.length > 0 && (
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-gray-500 w-28 shrink-0">Close filter</span>
+              <select
+                value={closeFilter}
+                onChange={e => setCloseFilter(e.target.value)}
+                className="text-xs rounded px-1.5 py-1 bg-gray-900 border border-gray-700 text-white"
+              >
+                <option value="">No close filter</option>
+                {closeLevelOptions.map(opt => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+            </div>
+          )}
+          {levelSlots.map(slot => (
+            <div key={slot.var} className="flex items-center gap-2">
+              <span className="text-xs text-gray-500 w-28 shrink-0 font-mono truncate" title={slot.var}>
+                {slot.var}
+              </span>
+              <select
+                value={levelOverrides[slot.var] || ''}
+                onChange={e => setLevelOverrides(prev => {
+                  const next = { ...prev };
+                  if (e.target.value) next[slot.var] = e.target.value;
+                  else delete next[slot.var];
+                  return next;
+                })}
+                className="text-xs rounded px-1.5 py-1 bg-gray-900 border border-gray-700 text-white"
+              >
+                <option value="">{LEVEL_OPTIONS.find(o => o.value === slot.level)?.label ?? slot.level} (default)</option>
+                {LEVEL_OPTIONS.map(opt => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+            </div>
+          ))}
+          <div className="flex items-center gap-2 justify-end pt-1">
+            <button
+              onClick={() => onEditToggle(null)}
+              className="text-xs px-3 py-1 rounded text-gray-400 hover:text-gray-300"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={() => onSaveOverride(exc.id, { close_filter: closeFilter || null, level_overrides: levelOverrides })}
+              disabled={savingOverride === exc.id}
+              className="text-xs px-3 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50"
+            >
+              {savingOverride === exc.id ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
-function RuleCard({ rule, meta, onToggle, toggling }) {
+function RuleCard({ rule, meta, onToggle, toggling, editingExcId, onEditToggle, onSaveOverride, savingOverride }) {
   const exceptions = (rule.exceptions || []).slice().sort(
     (a, b) => (a.exception_order ?? 0) - (b.exception_order ?? 0)
   );
@@ -110,6 +203,11 @@ function RuleCard({ rule, meta, onToggle, toggling }) {
               label={label}
               onToggle={onToggle}
               toggling={toggling}
+              parentDirection={rule.trigger_direction}
+              editingId={editingExcId}
+              onEditToggle={onEditToggle}
+              onSaveOverride={onSaveOverride}
+              savingOverride={savingOverride}
             />
           );
         })}
@@ -121,7 +219,7 @@ function RuleCard({ rule, meta, onToggle, toggling }) {
   );
 }
 
-function PatternGroup({ group, rulesByOrder, onToggle, toggling }) {
+function PatternGroup({ group, rulesByOrder, onToggle, toggling, editingExcId, onEditToggle, onSaveOverride, savingOverride }) {
   return (
     <div className={`rounded-xl border-l-4 ${group.accentClass} bg-gray-900/50 p-4 space-y-3`}>
       <h3 className="text-sm font-bold tracking-widest text-gray-300 uppercase">
@@ -143,6 +241,10 @@ function PatternGroup({ group, rulesByOrder, onToggle, toggling }) {
             meta={RULE_META[order]}
             onToggle={onToggle}
             toggling={toggling}
+            editingExcId={editingExcId}
+            onEditToggle={onEditToggle}
+            onSaveOverride={onSaveOverride}
+            savingOverride={savingOverride}
           />
         );
       })}
@@ -157,6 +259,9 @@ export default function MergeRules() {
   const [loading, setLoading]   = useState(true);
   const [error, setError]       = useState(null);
   const [toggling, setToggling] = useState(null); // id of rule/exc currently toggling
+
+  const [editingExcId, setEditingExcId]     = useState(null); // exception id whose override editor is open
+  const [savingOverride, setSavingOverride] = useState(null); // exception id currently being saved
 
   const fetchRules = useCallback(async () => {
     setLoading(true);
@@ -194,6 +299,29 @@ export default function MergeRules() {
     }
   }, []);
 
+  const handleSaveOverride = useCallback(async (excId, payload) => {
+    setSavingOverride(excId);
+    try {
+      const resp = await api.saveLiveExceptionOverride(excId, payload);
+      const saved = resp?.override; // { exception_id, close_filter, level_overrides } or null if cleared
+      setRules((prev) =>
+        prev.map((r) => ({
+          ...r,
+          exceptions: (r.exceptions || []).map((e) =>
+            e.id === excId
+              ? { ...e, close_filter: saved?.close_filter ?? null, level_overrides: saved?.level_overrides ?? {} }
+              : e
+          ),
+        }))
+      );
+      setEditingExcId(null);
+    } catch (err) {
+      setError(err?.message ?? 'Failed to save override.');
+    } finally {
+      setSavingOverride(null);
+    }
+  }, []);
+
   // Build a map: rule_order → rule object
   const rulesByOrder = {};
   for (const r of rules) {
@@ -216,7 +344,7 @@ export default function MergeRules() {
           <div>
             <h1 className="text-xl font-bold">Merge Rules</h1>
             <p className="text-xs text-gray-400 mt-0.5">
-              Canonical 8-rule spec • {parentCount} rules • {excCount} exceptions
+              Canonical 9-rule spec • {parentCount} rules • {excCount} exceptions
             </p>
           </div>
         </div>
@@ -234,15 +362,15 @@ export default function MergeRules() {
       {/* Spec compliance badge */}
       {!loading && parentCount > 0 && (
         <div className={`flex items-center gap-2 text-xs px-3 py-2 rounded-lg border
-          ${parentCount === 8 && excCount === 27
+          ${parentCount === 9 && excCount === 30
             ? 'border-green-800 bg-green-950/30 text-green-400'
             : 'border-amber-800 bg-amber-950/30 text-amber-400'
           }`}>
-          {parentCount === 8 && excCount === 27 ? (
-            <>✓ Spec-compliant: exactly 8 rules + 27 exception rows loaded</>
+          {parentCount === 9 && excCount === 30 ? (
+            <>✓ Spec-compliant: exactly 9 rules + 30 exception rows loaded</>
           ) : (
-            <>⚠ Expected 8 rules + 27 exceptions — got {parentCount} + {excCount}.
-              Run <code className="font-mono">seed_merge_rules_v2.py</code> to reseed.</>
+            <>⚠ Expected 9 rules + 30 exceptions — got {parentCount} + {excCount}.
+              Run <code className="font-mono">seed_merge_rules_v2.py</code> then <code className="font-mono">add_merge_rule_9.py</code> to reseed.</>
           )}
         </div>
       )}
@@ -273,6 +401,10 @@ export default function MergeRules() {
               rulesByOrder={rulesByOrder}
               onToggle={handleToggle}
               toggling={toggling}
+              editingExcId={editingExcId}
+              onEditToggle={setEditingExcId}
+              onSaveOverride={handleSaveOverride}
+              savingOverride={savingOverride}
             />
           ))}
         </div>
