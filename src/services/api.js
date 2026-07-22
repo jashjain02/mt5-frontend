@@ -434,6 +434,67 @@ class ApiService {
     });
   }
 
+  // ── Cumulative endpoints ─────────────────────────────────────────────────
+
+  async runCumulativeAnalysis(payload) {
+    return this.request('/cumulative-analysis/run', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async getCumulativeSession(sessionId) {
+    return this.request(`/cumulative-analysis/session/${sessionId}`, {
+      method: 'GET',
+    });
+  }
+
+  async getCumulativeResults(sessionId, options = {}) {
+    const params = new URLSearchParams({
+      limit:    options.limit    || 100,
+      after_id: options.afterId  || 0,
+    });
+    return this.request(`/cumulative-analysis/results/${sessionId}?${params.toString()}`, {
+      method: 'GET',
+    });
+  }
+
+  async getCumulativeIntrabarEvents(sessionId, rowId) {
+    return this.request(`/cumulative-analysis/intrabar-events/${sessionId}/${rowId}`, {
+      method: 'GET',
+    });
+  }
+
+  async getCumulativeSessions(options = {}) {
+    const params = new URLSearchParams();
+    if (options.symbol)    params.append('symbol',    options.symbol);
+    if (options.timeframe) params.append('timeframe', options.timeframe);
+    if (options.limit)     params.append('limit',     options.limit);
+    return this.request(`/cumulative-analysis/sessions?${params.toString()}`, {
+      method: 'GET',
+    });
+  }
+
+  async deleteCumulativeSession(sessionId) {
+    return this.request(`/cumulative-analysis/session/${sessionId}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async getCumulativeInstanceCounts(sessionId) {
+    return this.request(`/cumulative-analysis/instance-counts/${sessionId}`, {
+      method: 'GET',
+    });
+  }
+
+  async getCumulativeInstances(sessionId, { ruleOrder, exceptionOrder } = {}) {
+    const params = new URLSearchParams({ rule_order: ruleOrder });
+    if (exceptionOrder != null) params.append('exception_order', exceptionOrder);
+    return this.request(`/cumulative-analysis/instances/${sessionId}?${params.toString()}`, {
+      method: 'GET',
+    });
+  }
+
   // ── Merge Rules CRUD ──────────────────────────────────────────────────────
 
   async getMergeRules() {

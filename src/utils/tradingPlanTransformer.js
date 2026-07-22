@@ -293,6 +293,20 @@ export const transformApiDataToTradingPlan = (apiRecord) => {
       newExtremeRank: apiRecord.new_extreme_rank ?? null,
       dPatRank: apiRecord.d_pat_rank ?? null,
       triggerPrice: apiRecord.trigger_price ?? null,
+      // Resolved % behind NEW HIGH/NEW LOW — one symmetric value shared by
+      // both sides (present for Merge Testing and Cumulative alike).
+      newHighPct: apiRecord.effective_threshold ?? null,
+      newLowPct:  apiRecord.effective_threshold ?? null,
+    },
+
+    // OG New High / OG New Low — Cumulative-only panel. null/undefined on
+    // every Merge Testing record, so TradingPlanDiagram's presence check
+    // naturally hides this panel there.
+    ogActionPanel: {
+      ogNewHigh: apiRecord.og_new_high ?? null,
+      ogNewLow:  apiRecord.og_new_low  ?? null,
+      ogHighPct: apiRecord.og_high_pct_used ?? null,
+      ogLowPct:  apiRecord.og_low_pct_used  ?? null,
     },
 
     // Double action — an intrabar reversal fired a second, opposite action

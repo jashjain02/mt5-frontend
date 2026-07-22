@@ -24,6 +24,7 @@ import {
   TestTube2,
   BookOpen,
   Hash,
+  Layers,
   Settings as SettingsIcon,
 } from 'lucide-react';
 import {
@@ -44,6 +45,7 @@ import TradingPlan from '../components/TradingPlan';
 import MergeHistory from '../components/MergeHistory';
 import MergedData from '../components/MergedData';
 import MergeTesting from '../components/MergeTesting';
+import CumulativeTesting from '../components/CumulativeTesting';
 import NumberOfInstances from '../components/NumberOfInstances';
 import MergeRules from '../components/MergeRules';
 import Backtest from '../components/Backtest';
@@ -340,6 +342,7 @@ const Dashboard = ({ onLogout }) => {
     { id: 'merged-data',   label: 'Merged Data',  icon: GitCompare },
     { id: 'merge-rules',   label: 'Merge Rules',  icon: SlidersHorizontal },
     { id: 'merge-testing', label: 'Merge Testing',icon: FlaskConical },
+    { id: 'cumulative',    label: 'Cumulative',   icon: Layers },
     { id: 'number-of-instances', label: 'Number of Instances', icon: Hash },
     { id: 'backtest',      label: 'Backtest',      icon: TestTube2 },
     { id: 'execute',       label: 'Execute',       icon: Zap },
@@ -357,6 +360,7 @@ const Dashboard = ({ onLogout }) => {
       case 'merged-data':   return <MergedData />;
       case 'merge-rules':   return <MergeRules />;
       case 'merge-testing': return <MergeTesting />;
+      case 'cumulative':    return <CumulativeTesting />;
       case 'number-of-instances': return <NumberOfInstances />;
       case 'backtest':      return <Backtest />;
       case 'execute':       return <Execute />;

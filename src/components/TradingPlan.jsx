@@ -1129,9 +1129,19 @@ export const TradingPlanDiagram = ({ data, intrabarEvents }) => {
                           </td>
                         </tr>
                         <tr>
-                          <td className="bg-green-300 text-[12px] font-bold text-gray-900 px-3 py-1.5 text-center whitespace-nowrap">NEW HIGH</td>
+                          <td className="bg-green-300 text-[12px] font-bold text-gray-900 px-3 py-1.5 text-center whitespace-nowrap">
+                            NEW HIGH
+                            {data.actionPanel?.newHighPct != null && (
+                              <div className="text-[9px] font-normal text-gray-700">{(data.actionPanel.newHighPct * 100).toFixed(1)}%</div>
+                            )}
+                          </td>
                           <td className="bg-green-300 text-[12px] font-bold text-gray-900 px-3 py-1.5 text-center whitespace-nowrap">TRIGGER</td>
-                          <td className="bg-green-300 text-[12px] font-bold text-gray-900 px-3 py-1.5 text-center whitespace-nowrap">NEW LOW</td>
+                          <td className="bg-green-300 text-[12px] font-bold text-gray-900 px-3 py-1.5 text-center whitespace-nowrap">
+                            NEW LOW
+                            {data.actionPanel?.newLowPct != null && (
+                              <div className="text-[9px] font-normal text-gray-700">{(data.actionPanel.newLowPct * 100).toFixed(1)}%</div>
+                            )}
+                          </td>
                           <td className="bg-green-300 text-[12px] font-bold text-gray-900 px-3 py-1.5 text-center whitespace-nowrap">ACTION</td>
                           <td className="bg-green-300 text-[12px] font-bold text-gray-900 px-3 py-1.5 text-center whitespace-nowrap">D_PAT</td>
                         </tr>
@@ -1230,6 +1240,49 @@ export const TradingPlanDiagram = ({ data, intrabarEvents }) => {
                         </tr>
                       </tbody>
                     </table>
+
+                    {/* OG NEW HIGH / OG NEW LOW — Cumulative only. Presence of
+                        the data is the switch: Merge Testing records never
+                        populate ogActionPanel, so this panel simply never
+                        renders there. */}
+                    {(data.ogActionPanel?.ogNewHigh != null || data.ogActionPanel?.ogNewLow != null) && (() => {
+                      const ogHighCrossed = data.marketData?.high != null && data.ogActionPanel?.ogNewHigh != null
+                        && data.marketData.high > data.ogActionPanel.ogNewHigh;
+                      const ogLowCrossed = data.marketData?.low != null && data.ogActionPanel?.ogNewLow != null
+                        && data.marketData.low < data.ogActionPanel.ogNewLow;
+                      return (
+                      <table style={{ borderCollapse: 'collapse' }}>
+                        <tbody>
+                          <tr>
+                            <td className="bg-pink-300 text-[12px] font-bold text-gray-900 px-3 py-1.5 text-center whitespace-nowrap">
+                              OG NEW HIGH
+                              {data.ogActionPanel?.ogHighPct != null && (
+                                <div className="text-[9px] font-normal text-gray-700">{(data.ogActionPanel.ogHighPct * 100).toFixed(1)}%</div>
+                              )}
+                            </td>
+                            <td className="bg-pink-300 text-[12px] font-bold text-gray-900 px-3 py-1.5 text-center whitespace-nowrap">
+                              OG NEW LOW
+                              {data.ogActionPanel?.ogLowPct != null && (
+                                <div className="text-[9px] font-normal text-gray-700">{(data.ogActionPanel.ogLowPct * 100).toFixed(1)}%</div>
+                              )}
+                            </td>
+                          </tr>
+                          <tr>
+                            <td className={`text-[13px] font-mono font-bold text-center px-3 py-1.5 ${
+                              ogHighCrossed ? 'bg-red-200 text-red-800 ring-2 ring-red-500' : 'bg-pink-100 text-pink-900'
+                            }`}>
+                              {formatPrice(data.ogActionPanel?.ogNewHigh) || '-'}
+                            </td>
+                            <td className={`text-[13px] font-mono font-bold text-center px-3 py-1.5 ${
+                              ogLowCrossed ? 'bg-red-200 text-red-800 ring-2 ring-red-500' : 'bg-pink-100 text-pink-900'
+                            }`}>
+                              {formatPrice(data.ogActionPanel?.ogNewLow) || '-'}
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                      );
+                    })()}
                   </div>
                 </td>
               </tr>
