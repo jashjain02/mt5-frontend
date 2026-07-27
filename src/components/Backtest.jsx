@@ -1006,6 +1006,8 @@ export default function Backtest() {
   const [lastRequestPayload, setLastRequestPayload] = useState(null);
   const [exporting,   setExporting]   = useState(false);
   const [exportError, setExportError] = useState(null);
+  const [savingDefault,     setSavingDefault]     = useState(false);
+  const [saveDefaultNotice, setSaveDefaultNotice] = useState(null);
 
   const timerRef = useRef(null);
   const abortRef = useRef(false);
@@ -1019,21 +1021,69 @@ export default function Backtest() {
   useEffect(() => {
     // Shared rules table (MergeRuleModel) — fetched once, reused by both the
     // Merge Rules and Cumulative panels, since both select from the same list.
-    if ((!useMergeRules && !useCumulative) || mergeRules.length > 0) return;
-    setMergeRulesLoading(true);
-    api.getMergeRules()
-      .then(resp => {
-        const rules = resp?.rules || [];
-        setMergeRules(rules);
-        setSelectedMergeRules(new Set(rules.map(r => r.id)));
+    // Also loads this timeframe's saved "Save to Default" config (if any) and
+    // re-runs on every timeframe change, since defaults are saved per timeframe.
+    let cancelled = false;
+    (async () => {
+      setMergeRulesLoading(true);
+      try {
+        let rules = mergeRules;
+        if (rules.length === 0) {
+          const rulesResp = await api.getMergeRules();
+          rules = rulesResp?.rules || [];
+          if (!cancelled) setMergeRules(rules);
+        }
+
+        const defResp = await api.getBacktestDefault(timeframe).catch(() => null);
+        const cfg = defResp?.default?.config || null;
+        if (cancelled) return;
+
+        if (cfg) {
+          if (cfg.symbol) setSymbol(cfg.symbol);
+          if (cfg.modelling) setModelling(cfg.modelling);
+          if (cfg.deposit != null) setDeposit(cfg.deposit);
+          if (cfg.currency) setCurrency(cfg.currency);
+          if (cfg.leverage) setLeverage(cfg.leverage);
+          if (cfg.lotSize != null) setLotSize(cfg.lotSize);
+          if (cfg.commission != null) setCommission(cfg.commission);
+          if (cfg.spread != null) setSpread(cfg.spread);
+          if (cfg.swapLong != null) setSwapLong(cfg.swapLong);
+          if (cfg.swapShort != null) setSwapShort(cfg.swapShort);
+          if (cfg.groupingMode) setGroupingMode(cfg.groupingMode);
+          if (cfg.merge) {
+            if (cfg.merge.threshold) setMergeThreshold(cfg.merge.threshold);
+            if (cfg.merge.customThreshold != null) setCustomMergeThreshold(cfg.merge.customThreshold);
+            if (cfg.merge.dynamicBrackets) setMergeDynamicBrackets(cfg.merge.dynamicBrackets);
+            if (cfg.merge.excCloseFilters) setExcCloseFilters(cfg.merge.excCloseFilters);
+            if (cfg.merge.levelOverrides) setLevelOverrides(cfg.merge.levelOverrides);
+          }
+          if (cfg.cumulative) {
+            if (cfg.cumulative.threshold) setCumulativeThreshold(cfg.cumulative.threshold);
+            if (cfg.cumulative.customThreshold != null) setCustomCumulativeThreshold(cfg.cumulative.customThreshold);
+            if (cfg.cumulative.dynamicBrackets) setCumulativeDynamicBrackets(cfg.cumulative.dynamicBrackets);
+            if (cfg.cumulative.ogPct != null) setOgPct(cfg.cumulative.ogPct);
+            if (cfg.cumulative.ogThresholdMode) setOgThresholdMode(cfg.cumulative.ogThresholdMode);
+            if (cfg.cumulative.ogDynamicBrackets) setOgDynamicBrackets(cfg.cumulative.ogDynamicBrackets);
+            if (cfg.cumulative.excCloseFilters) setCumExcCloseFilters(cfg.cumulative.excCloseFilters);
+            if (cfg.cumulative.levelOverrides) setCumLevelOverrides(cfg.cumulative.levelOverrides);
+          }
+        }
+
+        const allRuleIds = rules.map(r => r.id);
         const allExcIds = rules.flatMap(r => (r.exceptions || []).map(e => e.id));
-        setSelectedMergeExceptions(new Set(allExcIds));
-        setSelectedCumulativeRules(new Set(rules.map(r => r.id)));
-        setSelectedCumulativeExceptions(new Set(allExcIds));
-      })
-      .catch(() => {})
-      .finally(() => setMergeRulesLoading(false));
-  }, [useMergeRules, useCumulative]);
+        const pick = (savedIds, allIds) => savedIds ? savedIds.filter(id => allIds.includes(id)) : allIds;
+        setSelectedMergeRules(new Set(pick(cfg?.merge?.selectedRules, allRuleIds)));
+        setSelectedMergeExceptions(new Set(pick(cfg?.merge?.selectedExceptions, allExcIds)));
+        setSelectedCumulativeRules(new Set(pick(cfg?.cumulative?.selectedRules, allRuleIds)));
+        setSelectedCumulativeExceptions(new Set(pick(cfg?.cumulative?.selectedExceptions, allExcIds)));
+      } catch {
+        // ignore — fall back to whatever state already exists
+      } finally {
+        if (!cancelled) setMergeRulesLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [timeframe]);
 
   const toggleMergeRule = (rule) => {
     const excIds = (rule.exceptions || []).map(e => e.id);
@@ -1144,6 +1194,46 @@ export default function Backtest() {
     } else {
       setSelectedCumulativeRules(new Set(mergeRules.map(r => r.id)));
       setSelectedCumulativeExceptions(new Set(mergeRules.flatMap(r => (r.exceptions || []).map(e => e.id))));
+    }
+  };
+
+  // ── "Save to Default" — persists the current config as this user's default
+  //    for the *currently selected timeframe* (each timeframe has its own). ──
+  const buildDefaultsConfig = () => ({
+    symbol, modelling,
+    deposit, currency, leverage, lotSize, commission, spread, swapLong, swapShort,
+    groupingMode,
+    merge: {
+      selectedRules: Array.from(selectedMergeRules),
+      selectedExceptions: Array.from(selectedMergeExceptions),
+      threshold: mergeThreshold,
+      customThreshold: customMergeThreshold,
+      dynamicBrackets: mergeDynamicBrackets,
+      excCloseFilters,
+      levelOverrides,
+    },
+    cumulative: {
+      selectedRules: Array.from(selectedCumulativeRules),
+      selectedExceptions: Array.from(selectedCumulativeExceptions),
+      threshold: cumulativeThreshold,
+      customThreshold: customCumulativeThreshold,
+      dynamicBrackets: cumulativeDynamicBrackets,
+      ogPct, ogThresholdMode, ogDynamicBrackets,
+      excCloseFilters: cumExcCloseFilters,
+      levelOverrides: cumLevelOverrides,
+    },
+  });
+
+  const handleSaveDefault = async () => {
+    setSavingDefault(true);
+    setSaveDefaultNotice(null);
+    try {
+      await api.saveBacktestDefault(timeframe, buildDefaultsConfig());
+      setSaveDefaultNotice({ ok: true, msg: `Saved as your default for ${timeframe}.` });
+    } catch (err) {
+      setSaveDefaultNotice({ ok: false, msg: err.message || 'Failed to save default.' });
+    } finally {
+      setSavingDefault(false);
     }
   };
 
@@ -1403,6 +1493,22 @@ export default function Backtest() {
     >
       {/* ── Config card ──────────────────────────────────────────────────── */}
       <div className="card-dark p-6 flex flex-col gap-0.5">
+
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-xs text-text-dim">Backtest Configuration</span>
+          <button
+            onClick={handleSaveDefault}
+            disabled={savingDefault}
+            className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium border border-white/10 text-text-muted hover:border-accent hover:text-text-base transition-all disabled:opacity-50"
+          >
+            {savingDefault ? 'Saving…' : `Save as Default (${timeframe})`}
+          </button>
+        </div>
+        {saveDefaultNotice && (
+          <p className={`text-xs mb-2 ${saveDefaultNotice.ok ? 'text-green-400' : 'text-red-400'}`}>
+            {saveDefaultNotice.msg}
+          </p>
+        )}
 
         <Row label="Strategy">
           <Sel value={strategy} onChange={setStrategy} className="flex-1 max-w-md">

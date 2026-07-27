@@ -652,6 +652,19 @@ class ApiService {
     });
   }
 
+  // ── Backtest Defaults (per-user, per-timeframe) ───────────────────────────
+
+  async getBacktestDefault(timeframe) {
+    return this.request(`/backtest-defaults/${timeframe}`, { method: 'GET' });
+  }
+
+  async saveBacktestDefault(timeframe, config) {
+    return this.request(`/backtest-defaults/${timeframe}`, {
+      method: 'PUT',
+      body: JSON.stringify({ config }),
+    });
+  }
+
   async startExecutor(params) {
     return this.request('/execute/start', {
       method: 'POST',
