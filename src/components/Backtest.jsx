@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import {
   ChevronDown, Play, Square, Clock, Info,
-  TrendingUp, TrendingDown, Zap, BookOpen, BarChart2,
+  TrendingUp, TrendingDown, Zap, BookOpen, BarChart2, Download,
 } from 'lucide-react';
 import {
   ResponsiveContainer, LineChart, Line, AreaChart, Area,
@@ -575,14 +575,21 @@ const MetricsTable = ({ metrics }) => {
 
 /* ─── Trade & deal tables ───────────────────────────────────────────────────── */
 
-// The fired action bar always starts a brand-new bar_plan group (see
-// run_strategy_1_merged), so a trade's entry_time hour always equals the
-// bar_start_uk of the bar_plan row where action_condition_no is set — even
-// for both legs of a double-action trade, which share the same hour/row.
+// A trade's entry_time is the firing bar (the LAST bar of its merge group,
+// see step.leg_ts in merge_chain_step.py), not the group's first bar. So it
+// must be matched against the plan row's bar_end_uk, not bar_start_uk —
+// bar_start_uk only coincides with the fire for single-bar (non-merged)
+// groups, which is why matching on it left multi-bar groups unmatched.
 const findPlanRowForTrade = (trade, barPlan) => {
   if (!trade?.entry_time || !barPlan) return null;
-  const hourPrefix = trade.entry_time.slice(0, 13);
-  return barPlan.find(r => r.action_condition_no != null && r.bar_start_uk?.slice(0, 13) === hourPrefix) ?? null;
+  let best = null;
+  for (const r of barPlan) {
+    if (r.action_condition_no == null || !r.bar_end_uk) continue;
+    if (r.bar_end_uk <= trade.entry_time && (!best || r.bar_end_uk > best.bar_end_uk)) {
+      best = r;
+    }
+  }
+  return best;
 };
 
 const TradeTable = ({ trades, barPlan, symbol, timeframe }) => {
@@ -634,7 +641,7 @@ const TradeTable = ({ trades, barPlan, symbol, timeframe }) => {
                       onClick={() => planRow && setTradingPlan({
                         ts: planRow.plan_bar_ts,
                         rowId: idx,
-                        barDetail: planRow.bar_details?.[0] ?? null,
+                        barDetail: planRow.bar_details?.[planRow.bar_details.length - 1] ?? null,
                         prevRows: [],
                         currentRow: planRow,
                       })}
@@ -770,7 +777,7 @@ const PlanTable = ({ barPlan, truncated, symbol, timeframe }) => {
                       onClick={() => setTradingPlan({
                         ts: row.plan_bar_ts,
                         rowId: idx,
-                        barDetail: row.bar_details?.[0] ?? null,
+                        barDetail: row.bar_details?.[row.bar_details.length - 1] ?? null,
                         prevRows: barPlan.slice(Math.max(0, idx - 3), idx),
                         currentRow: row,
                       })}
@@ -996,6 +1003,9 @@ export default function Backtest() {
   const [elapsed,     setElapsed]     = useState(0);
   const [results,     setResults]     = useState(null);
   const [error,       setError]       = useState(null);
+  const [lastRequestPayload, setLastRequestPayload] = useState(null);
+  const [exporting,   setExporting]   = useState(false);
+  const [exportError, setExportError] = useState(null);
 
   const timerRef = useRef(null);
   const abortRef = useRef(false);
@@ -1194,6 +1204,8 @@ export default function Backtest() {
 
     setResults(null);
     setError(null);
+    setLastRequestPayload(null);
+    setExportError(null);
     setElapsed(0);
     setIsRunning(true);
     setActiveSubTab('overview');
@@ -1213,16 +1225,16 @@ export default function Backtest() {
         .flatMap(r => (r.exceptions || []).map(e => e.id));
       const someCumExcExcluded = selectedCumParentExcIds.some(id => !selectedCumulativeExceptions.has(id));
 
-      const data = await api.runBacktest({
+      const backtestPayload = {
         strategy, symbol, timeframe,
         start_date: startDate, end_date: endDate,
         deposit:  parseFloat(deposit)    || 10000,
         currency, leverage, modelling,
-        lot_size:           parseFloat(lotSize)    || 0.01,
-        commission_per_lot: parseFloat(commission) || 0,
-        spread:             parseFloat(spread)     || 3,
-        swap_long:          parseFloat(swapLong)   || -6.4,
-        swap_short:         parseFloat(swapShort)  || -0.6,
+        lot_size:           Number.isFinite(parseFloat(lotSize))    ? parseFloat(lotSize)    : 0.01,
+        commission_per_lot: Number.isFinite(parseFloat(commission)) ? parseFloat(commission) : 0,
+        spread:             Number.isFinite(parseFloat(spread))     ? parseFloat(spread)     : 3,
+        swap_long:          Number.isFinite(parseFloat(swapLong))   ? parseFloat(swapLong)   : -6.4,
+        swap_short:         Number.isFinite(parseFloat(swapShort))  ? parseFloat(swapShort)  : -0.6,
         // Merge-aware mode
         use_merge_rules: useMergeRules,
         ...(useMergeRules && {
@@ -1253,13 +1265,39 @@ export default function Backtest() {
           cumulative_exception_close_filters: Object.keys(cumExcCloseFilters).length > 0 ? cumExcCloseFilters : null,
           cumulative_level_overrides: Object.keys(cumLevelOverrides).length > 0 ? cumLevelOverrides : null,
         }),
-      });
-      if (!abortRef.current) setResults(data);
+      };
+
+      const data = await api.runBacktest(backtestPayload);
+      if (!abortRef.current) {
+        setResults(data);
+        setLastRequestPayload(backtestPayload);
+      }
     } catch (err) {
       if (!abortRef.current) setError(err.message || 'Backtest failed. Check backend logs.');
     } finally {
       clearInterval(timerRef.current);
       setIsRunning(false);
+    }
+  };
+
+  const handleExportExcel = async () => {
+    if (!results || !lastRequestPayload) return;
+    setExporting(true);
+    setExportError(null);
+    try {
+      const blob = await api.exportBacktestExcel({ request: lastRequestPayload, result: results });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `backtest_${symbol}_${timeframe}_${Date.now()}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setExportError(err.message || 'Export failed.');
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -1541,6 +1579,21 @@ export default function Backtest() {
           </div>
 
           <div className="flex items-center gap-3 pb-2">
+            {results && !isRunning && (
+              <button
+                onClick={handleExportExcel}
+                disabled={exporting}
+                title={exportError || undefined}
+                className={`flex items-center gap-2 px-4 py-1.5 rounded-xl text-sm font-medium border transition-all duration-200 ${
+                  exportError
+                    ? 'border-red-500/50 text-red-400'
+                    : 'border-white/10 text-text-muted hover:border-accent hover:text-text-base'
+                } ${exporting ? 'opacity-60 cursor-wait' : ''}`}
+              >
+                <Download size={14} />
+                {exporting ? 'Exporting…' : 'Export to Excel'}
+              </button>
+            )}
             <div className="flex items-center gap-1.5 text-sm font-mono text-text-muted bg-white/[0.04] border border-white/[0.08] rounded-lg px-3 py-1.5">
               <Clock size={13} className="text-text-dim" />
               <span>{fmt(elapsed)}</span>
