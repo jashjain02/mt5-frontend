@@ -123,28 +123,6 @@ function App() {
     setUserEmail('');
   }, []);
 
-  // Auto-logout after 15 minutes of user inactivity (while on the dashboard).
-  // Placed after handleLogout to avoid a temporal-dead-zone ReferenceError.
-  const INACTIVITY_MS = 15 * 60 * 1000;
-  useEffect(() => {
-    if (currentPage !== 'dashboard') return;
-
-    let timer;
-    const reset = () => {
-      clearTimeout(timer);
-      timer = setTimeout(handleLogout, INACTIVITY_MS);
-    };
-
-    const events = ['mousedown', 'mousemove', 'keydown', 'touchstart', 'scroll', 'click'];
-    events.forEach(e => window.addEventListener(e, reset, { passive: true }));
-    reset();
-
-    return () => {
-      clearTimeout(timer);
-      events.forEach(e => window.removeEventListener(e, reset));
-    };
-  }, [currentPage, handleLogout]);
-
   // Signup success -> go to pending approval
   const handleSignupSuccess = useCallback((email) => {
     setUserEmail(email || 'user@example.com');

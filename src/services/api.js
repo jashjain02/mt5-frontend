@@ -593,6 +593,32 @@ class ApiService {
     });
   }
 
+  // Returns a Blob (the .xlsx file) — bypasses `request()` since that helper
+  // always calls response.json(), which would fail on a binary response.
+  async exportBacktestExcel(payload) {
+    const token = this.getToken();
+    const response = await fetch(`${this.baseUrl}/backtest/export`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token && { Authorization: `Bearer ${token}` }),
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      let message = 'Export failed';
+      try {
+        const data = await response.json();
+        const detail = data.detail;
+        message = Array.isArray(detail) ? detail.map(e => e.msg || JSON.stringify(e)).join('; ') : (detail || message);
+      } catch { /* response wasn't JSON */ }
+      throw { status: response.status, message };
+    }
+
+    return response.blob();
+  }
+
   // ── Lookback Settings ─────────────────────────────────────────────────────
 
   async getLookbackSettings() {
