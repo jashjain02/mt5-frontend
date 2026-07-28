@@ -142,6 +142,7 @@ const RuleSelectionPanel = ({
   toggleRule, toggleException, toggleAllRules,
   excCloseFilters, setExcCloseFilter,
   levelOverrides, setLevelOverride,
+  requiredConditions, toggleRequiredCondition,
 }) => {
   const totalExceptions = rules.reduce((n, r) => n + (r.exceptions?.length || 0), 0);
   const activeExceptions = rules
@@ -233,6 +234,36 @@ const RuleSelectionPanel = ({
             </div>
           </div>
         )}
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <span className="text-xs text-white">Firing Conditions:</span>
+        <div className="flex items-center gap-2 flex-wrap">
+          {[['station', 'Station Cross'], ['new_extreme', 'New High/Low'], ['d_pat', 'D_pat Correct']].map(([key, condLabel]) => {
+            const checked = requiredConditions.has(key);
+            return (
+              <div
+                key={key}
+                onClick={() => toggleRequiredCondition(key)}
+                className="flex items-center gap-2 px-3 py-1.5 rounded-lg cursor-pointer transition-all"
+                style={checked
+                  ? { background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.35)' }
+                  : { background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.10)' }}
+              >
+                <span className={`w-4 h-4 rounded flex-shrink-0 flex items-center justify-center border transition-colors ${
+                  checked ? 'bg-violet-600 border-violet-600' : 'bg-white/[0.06] border-white/[0.15]'
+                }`}>
+                  {checked && (
+                    <svg viewBox="0 0 10 8" className="w-2 h-2 fill-none stroke-white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M1 4l2.5 2.5L9 1"/>
+                    </svg>
+                  )}
+                </span>
+                <span className={`text-xs ${checked ? 'text-white' : 'text-gray-400'}`}>{condLabel}</span>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       <div className="flex flex-col gap-2 w-full rounded-lg border border-white/[0.08] p-3"
@@ -984,6 +1015,7 @@ export default function Backtest() {
   const [mergeRulesLoading, setMergeRulesLoading] = useState(false);
   const [excCloseFilters,   setExcCloseFilters]   = useState({});  // {excId: levelName}
   const [levelOverrides,    setLevelOverrides]    = useState({});  // {excId: {varName: newLevelSuffix}} — test-run-only
+  const [mergeRequiredConditions, setMergeRequiredConditions] = useState(() => new Set(['station', 'new_extreme', 'd_pat']));
 
   // ── Cumulative state — fully independent from Merge Rules' own selection,
   //    plus its own OG New High/Low threshold on top ─────────────────────────
@@ -994,6 +1026,7 @@ export default function Backtest() {
   const [cumulativeDynamicBrackets, setCumulativeDynamicBrackets] = useState(() => DEFAULT_DYNAMIC_BRACKETS.map(b => ({ ...b })));
   const [cumExcCloseFilters, setCumExcCloseFilters] = useState({});
   const [cumLevelOverrides,  setCumLevelOverrides]  = useState({});
+  const [cumulativeRequiredConditions, setCumulativeRequiredConditions] = useState(() => new Set(['station', 'new_extreme', 'd_pat']));
   const [ogPct,             setOgPct]             = useState('20');   // fixed-mode OG % (High and Low share one value)
   const [ogThresholdMode,   setOgThresholdMode]   = useState('fixed'); // 'fixed' | 'dynamic'
   const [ogDynamicBrackets, setOgDynamicBrackets] = useState(() => DEFAULT_OG_DYNAMIC_BRACKETS.map(b => ({ ...b })));
@@ -1138,6 +1171,23 @@ export default function Backtest() {
       setSelectedMergeRules(new Set(mergeRules.map(r => r.id)));
       setSelectedMergeExceptions(new Set(mergeRules.flatMap(r => (r.exceptions || []).map(e => e.id))));
     }
+  };
+
+  const toggleMergeRequiredCondition = (key) => {
+    setMergeRequiredConditions(prev => {
+      if (prev.has(key) && prev.size === 1) return prev; // keep at least one selected
+      const next = new Set(prev);
+      next.has(key) ? next.delete(key) : next.add(key);
+      return next;
+    });
+  };
+  const toggleCumulativeRequiredCondition = (key) => {
+    setCumulativeRequiredConditions(prev => {
+      if (prev.has(key) && prev.size === 1) return prev; // keep at least one selected
+      const next = new Set(prev);
+      next.has(key) ? next.delete(key) : next.add(key);
+      return next;
+    });
   };
 
   // ── Cumulative's own rule/exception toggles — independent state from Merge
@@ -1337,6 +1387,8 @@ export default function Backtest() {
             : null,
           merge_exception_close_filters: Object.keys(excCloseFilters).length > 0 ? excCloseFilters : null,
           merge_level_overrides: Object.keys(levelOverrides).length > 0 ? levelOverrides : null,
+          // Only send merge_required_conditions if not all 3 are selected; null = all 3 (today's default behavior)
+          merge_required_conditions: mergeRequiredConditions.size === 3 ? null : Array.from(mergeRequiredConditions),
         }),
         // Cumulative-aware mode — OG-ROW grouping instead of plain merge grouping
         use_cumulative: useCumulative,
@@ -1354,6 +1406,8 @@ export default function Backtest() {
             : null,
           cumulative_exception_close_filters: Object.keys(cumExcCloseFilters).length > 0 ? cumExcCloseFilters : null,
           cumulative_level_overrides: Object.keys(cumLevelOverrides).length > 0 ? cumLevelOverrides : null,
+          // Only send cumulative_required_conditions if not all 3 are selected; null = all 3 (today's default behavior)
+          cumulative_required_conditions: cumulativeRequiredConditions.size === 3 ? null : Array.from(cumulativeRequiredConditions),
         }),
       };
 
@@ -1644,6 +1698,7 @@ export default function Backtest() {
               toggleRule={toggleMergeRule} toggleException={toggleMergeException} toggleAllRules={toggleAllMergeRules}
               excCloseFilters={excCloseFilters} setExcCloseFilter={setExcCloseFilter}
               levelOverrides={levelOverrides} setLevelOverride={setLevelOverride}
+              requiredConditions={mergeRequiredConditions} toggleRequiredCondition={toggleMergeRequiredCondition}
             />
           </Row>
         )}
@@ -1665,6 +1720,7 @@ export default function Backtest() {
               toggleRule={toggleCumulativeRule} toggleException={toggleCumulativeException} toggleAllRules={toggleAllCumulativeRules}
               excCloseFilters={cumExcCloseFilters} setExcCloseFilter={setCumExcCloseFilter}
               levelOverrides={cumLevelOverrides} setLevelOverride={setCumLevelOverride}
+              requiredConditions={cumulativeRequiredConditions} toggleRequiredCondition={toggleCumulativeRequiredCondition}
             />
           </Row>
         )}

@@ -103,6 +103,7 @@ export default function MergeTesting() {
   const [threshold, setThreshold] = useState('0.073');
   const [customThreshold, setCustomThreshold] = useState('');
   const [dynamicBrackets, setDynamicBrackets] = useState(() => DEFAULT_DYNAMIC_BRACKETS.map(b => ({ ...b })));
+  const [requiredConditions, setRequiredConditions] = useState(() => new Set(['station', 'new_extreme', 'd_pat']));
   const [dbRules,            setDbRules]            = useState([]);
   const [rulesLoading,       setRulesLoading]       = useState(true);
   const [selectedRules,      setSelectedRules]      = useState(new Set());
@@ -217,6 +218,14 @@ export default function MergeTesting() {
       return next;
     });
   };
+  const toggleRequiredCondition = (key) => {
+    setRequiredConditions(prev => {
+      if (prev.has(key) && prev.size === 1) return prev; // keep at least one selected
+      const next = new Set(prev);
+      next.has(key) ? next.delete(key) : next.add(key);
+      return next;
+    });
+  };
   const setLevelOverride = (excId, varName, newLevel) => {
     setLevelOverrides(prev => {
       const next = { ...prev };
@@ -300,6 +309,8 @@ export default function MergeTesting() {
           : null,
         exception_close_filters:           activeFilters,
         level_overrides:                   activeLevelOverrides,
+        // Only send required_conditions if not all 3 are selected; null = all 3 (today's default behavior)
+        required_conditions:     requiredConditions.size === 3 ? null : Array.from(requiredConditions),
       });
 
       if (!resp?.success) {
@@ -584,6 +595,34 @@ export default function MergeTesting() {
                   </div>
                 </div>
               )}
+            </div>
+
+            {/* Firing conditions selector */}
+            <div className="flex flex-col gap-2">
+              <label className="text-xs font-semibold text-gray-400 uppercase tracking-wide">
+                Firing Conditions
+              </label>
+              <div className="flex items-center gap-3 flex-wrap">
+                {[['station', 'Station Cross'], ['new_extreme', 'New High/Low'], ['d_pat', 'D_pat Correct']].map(([key, label]) => {
+                  const checked = requiredConditions.has(key);
+                  return (
+                    <div
+                      key={key}
+                      onClick={() => toggleRequiredCondition(key)}
+                      className="flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer transition-all"
+                      style={checked
+                        ? { background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.35)' }
+                        : { background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.10)' }}
+                    >
+                      <div className={`flex-shrink-0 w-4 h-4 rounded border flex items-center justify-center
+                        ${checked ? 'bg-violet-600 border-violet-600' : 'border-white/20'}`}>
+                        {checked && <span className="text-white text-xs leading-none">✓</span>}
+                      </div>
+                      <span className={`text-sm ${checked ? 'text-gray-100' : 'text-gray-400'}`}>{label}</span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
             {/* Rules multiselect */}
