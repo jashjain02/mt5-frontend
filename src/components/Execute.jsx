@@ -6,6 +6,10 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import { DYNAMIC_BUFFER_PCTS, DEFAULT_DYNAMIC_BRACKETS, bracketLabel } from '../utils/mergeThresholdBrackets';
+import RuleSelectionPanel from './shared/RuleSelectionPanel';
+import OgThresholdPanel from './shared/OgThresholdPanel';
+import GroupingModeToggle from './shared/GroupingModeToggle';
+import useGroupingConfig from '../hooks/useGroupingConfig';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 const WS_URL   = API_BASE.replace(/^http/, 'ws') + '/execute/ws';
@@ -21,6 +25,8 @@ const TIMEFRAMES = ['M1','M5','M15','M30','H1','H4','D1','W1','MN1'];
 /* ─── Helpers ────────────────────────────────────────────────────────────── */
 const fmtPrice = (v) => (v == null ? '—' : Number(v).toFixed(5));
 const fmtPts   = (v) => (v == null ? '—' : (v >= 0 ? '+' : '') + Number(v).toFixed(2));
+const groupingModeLabel = (mode) =>
+  mode === 'merge' ? 'Merge Rules' : mode === 'cumulative' ? 'Cumulative' : 'None';
 
 function elapsed(startedAt) {
   if (!startedAt) return '';
@@ -362,6 +368,10 @@ function LiveThresholdCard() {
         <h3 className="text-sm font-semibold text-text-base">Live Threshold</h3>
         <span className="text-xs text-text-dim">{summary}</span>
       </div>
+      <p className="text-xs text-text-dim -mt-2 mb-3 italic">
+        Only applies to executors with Grouping Mode "None" and to the global merge pipeline used elsewhere in the app —
+        Merge Rules / Cumulative executors carry their own threshold, set per-executor below.
+      </p>
       {loading ? (
         <p className="text-xs text-text-dim">Loading…</p>
       ) : (
@@ -479,6 +489,56 @@ export default function Execute() {
   const [timeframe,  setTimeframe]  = useState('H1');
   const [lotSize,    setLotSize]    = useState('0.01');
   const [accountId,  setAccountId]  = useState('');
+  const [rulesExpanded, setRulesExpanded] = useState(false);
+
+  /* Grouping mode (None/Merge Rules/Cumulative) + rule selection + thresholds
+     — same config shape Backtest.jsx submits, via the shared hook. */
+  const {
+    mergeRules, setMergeRules, mergeRulesLoading, setMergeRulesLoading,
+    groupingMode, setGroupingMode, useMergeRules, useCumulative,
+    selectedMergeRules, setSelectedMergeRules,
+    selectedMergeExceptions, setSelectedMergeExceptions,
+    mergeThreshold, setMergeThreshold,
+    customMergeThreshold, setCustomMergeThreshold,
+    mergeDynamicBrackets, setMergeDynamicBrackets,
+    excCloseFilters, setExcCloseFilter,
+    levelOverrides, setLevelOverride,
+    mergeRequiredConditions, toggleMergeRequiredCondition,
+    toggleMergeRule, toggleMergeException, toggleAllMergeRules,
+    selectedCumulativeRules, setSelectedCumulativeRules,
+    selectedCumulativeExceptions, setSelectedCumulativeExceptions,
+    cumulativeThreshold, setCumulativeThreshold,
+    customCumulativeThreshold, setCustomCumulativeThreshold,
+    cumulativeDynamicBrackets, setCumulativeDynamicBrackets,
+    cumExcCloseFilters, setCumExcCloseFilter,
+    cumLevelOverrides, setCumLevelOverride,
+    cumulativeRequiredConditions, toggleCumulativeRequiredCondition,
+    ogPct, setOgPct, ogThresholdMode, setOgThresholdMode, ogDynamicBrackets, setOgDynamicBrackets,
+    toggleCumulativeRule, toggleCumulativeException, toggleAllCumulativeRules,
+    buildGroupingPayload,
+  } = useGroupingConfig();
+
+  /* Load the shared rule list once, defaulting to "all rules selected" for
+     both grouping modes — Execute has no per-timeframe saved default the way
+     Backtest does, so a fresh executor starts from "everything on". */
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setMergeRulesLoading(true);
+      try {
+        const rulesResp = await api.getMergeRules();
+        const rules = rulesResp?.rules || [];
+        if (cancelled) return;
+        setMergeRules(rules);
+        setSelectedMergeRules(new Set(rules.map(r => r.id)));
+        setSelectedMergeExceptions(new Set(rules.flatMap(r => (r.exceptions || []).map(e => e.id))));
+        setSelectedCumulativeRules(new Set(rules.map(r => r.id)));
+        setSelectedCumulativeExceptions(new Set(rules.flatMap(r => (r.exceptions || []).map(e => e.id))));
+      } catch { /* ignore — panels show "no rules" until reload succeeds */ }
+      finally { if (!cancelled) setMergeRulesLoading(false); }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   /* Data state */
   const [accounts,   setAccounts]   = useState([]);
@@ -581,6 +641,15 @@ export default function Execute() {
   /* ── Start executor ─────────────────────────────────────────────────────── */
   const handleExecute = async () => {
     if (!accountId) { setError('Select an MT5 account first.'); return; }
+
+    let groupingPayload;
+    try {
+      groupingPayload = buildGroupingPayload();
+    } catch (err) {
+      setError(err.message);
+      return;
+    }
+
     setError('');
     setLaunching(true);
     try {
@@ -590,6 +659,7 @@ export default function Execute() {
         timeframe,
         lot_size:   parseFloat(lotSize) || 0.01,
         account_id: parseInt(accountId),
+        ...groupingPayload,
       });
       if (res?.success) {
         const newExec = res.executor;
@@ -696,6 +766,70 @@ export default function Execute() {
           </div>
         </div>
 
+        {/* ── Grouping mode + rule selection — same config Backtest submits ─── */}
+        <div className="mt-4 border-t border-white/[0.06] pt-3">
+          <button
+            onClick={() => setRulesExpanded(v => !v)}
+            className="w-full flex items-center justify-between text-xs font-semibold text-text-dim uppercase tracking-wider hover:text-text-muted transition-colors"
+          >
+            <span>
+              Rules & Grouping Mode
+              <span className="ml-2 font-normal normal-case text-text-dim">
+                ({groupingMode === 'none' ? 'None' : groupingMode === 'merge' ? 'Merge Rules' : 'Cumulative'})
+              </span>
+            </span>
+            {rulesExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </button>
+
+          <AnimatePresence>
+            {rulesExpanded && (
+              <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.18 }} className="overflow-hidden">
+                <div className="flex flex-col gap-3 pt-3">
+                  <GroupingModeToggle groupingMode={groupingMode} setGroupingMode={setGroupingMode} />
+
+                  {useMergeRules && (
+                    <RuleSelectionPanel
+                      label="Merge Rules"
+                      threshold={mergeThreshold} setThreshold={setMergeThreshold}
+                      customThreshold={customMergeThreshold} setCustomThreshold={setCustomMergeThreshold}
+                      dynamicBrackets={mergeDynamicBrackets} setDynamicBrackets={setMergeDynamicBrackets}
+                      rules={mergeRules} rulesLoading={mergeRulesLoading}
+                      selectedRules={selectedMergeRules} selectedExceptions={selectedMergeExceptions}
+                      toggleRule={toggleMergeRule} toggleException={toggleMergeException} toggleAllRules={toggleAllMergeRules}
+                      excCloseFilters={excCloseFilters} setExcCloseFilter={setExcCloseFilter}
+                      levelOverrides={levelOverrides} setLevelOverride={setLevelOverride}
+                      requiredConditions={mergeRequiredConditions} toggleRequiredCondition={toggleMergeRequiredCondition}
+                    />
+                  )}
+
+                  {useCumulative && (
+                    <>
+                      <OgThresholdPanel
+                        ogPct={ogPct} setOgPct={setOgPct}
+                        ogThresholdMode={ogThresholdMode} setOgThresholdMode={setOgThresholdMode}
+                        ogDynamicBrackets={ogDynamicBrackets} setOgDynamicBrackets={setOgDynamicBrackets}
+                      />
+                      <RuleSelectionPanel
+                        label="Cumulative Rules"
+                        threshold={cumulativeThreshold} setThreshold={setCumulativeThreshold}
+                        customThreshold={customCumulativeThreshold} setCustomThreshold={setCustomCumulativeThreshold}
+                        dynamicBrackets={cumulativeDynamicBrackets} setDynamicBrackets={setCumulativeDynamicBrackets}
+                        rules={mergeRules} rulesLoading={mergeRulesLoading}
+                        selectedRules={selectedCumulativeRules} selectedExceptions={selectedCumulativeExceptions}
+                        toggleRule={toggleCumulativeRule} toggleException={toggleCumulativeException} toggleAllRules={toggleAllCumulativeRules}
+                        excCloseFilters={cumExcCloseFilters} setExcCloseFilter={setCumExcCloseFilter}
+                        levelOverrides={cumLevelOverrides} setLevelOverride={setCumLevelOverride}
+                        requiredConditions={cumulativeRequiredConditions} toggleRequiredCondition={toggleCumulativeRequiredCondition}
+                      />
+                    </>
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
         {/* WS status + error */}
         <div className="flex items-center justify-between mt-3">
           <span className={`text-xs flex items-center gap-1.5 ${
@@ -750,7 +884,7 @@ export default function Execute() {
 
                 {/* Meta */}
                 <div className="text-xs text-text-dim mb-1.5">
-                  Strategy 1 · {exec.lot_size} lots
+                  Strategy 1 · {groupingModeLabel(exec.grouping_mode)} · {exec.lot_size} lots
                   {exec.status === 'running' && exec.started_at &&
                     ` · ${elapsed(exec.started_at)}`
                   }
