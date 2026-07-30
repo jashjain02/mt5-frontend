@@ -78,7 +78,7 @@ const periodToDates = (period) => {
 const fmt      = (secs) => `${String(Math.floor(secs / 60)).padStart(2,'0')}:${String(secs % 60).padStart(2,'0')}`;
 const fmtPrice = (v)    => (v == null ? '—' : Number(v).toFixed(5));
 const fmtPts   = (v)    => (v == null ? '—' : (v >= 0 ? '+' : '') + Number(v).toFixed(2));
-const fmtCurr  = (v, c='USD') => v == null ? '—' : `${v >= 0 ? '+' : ''}$${Math.abs(Number(v)).toFixed(2)}`;
+const fmtCurr  = (v, c='USD') => v == null ? '—' : `${v >= 0 ? '+' : '-'}$${Math.abs(Number(v)).toFixed(2)}`;
 const fmtNum   = (v, dp=2)    => v == null ? '—' : Number(v).toFixed(dp);
 const fmtPct   = (v)          => v == null ? '—' : `${Number(v).toFixed(2)}%`;
 
@@ -669,6 +669,7 @@ const TradeTable = ({ trades, barPlan, symbol, timeframe }) => {
                   <td className="px-3 py-2">
                     <button
                       disabled={!planRow}
+                      title={planRow ? undefined : 'No prior bar data available to build a plan for this trade'}
                       onClick={() => planRow && setTradingPlan({
                         ts: planRow.plan_bar_ts,
                         rowId: idx,
