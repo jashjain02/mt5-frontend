@@ -684,6 +684,18 @@ class ApiService {
     return this.request(`/execute/trades/${executorId}?limit=${limit}`, { method: 'GET' });
   }
 
+  async getExecutorPlans(executorId, limit = 2000) {
+    return this.request(`/execute/plans/${executorId}?limit=${limit}`, { method: 'GET' });
+  }
+
+  async getExecutorDeals(executorId, limit = 200) {
+    return this.request(`/execute/deals/${executorId}?limit=${limit}`, { method: 'GET' });
+  }
+
+  async getExecutorOverview(executorId) {
+    return this.request(`/execute/overview/${executorId}`, { method: 'GET' });
+  }
+
   async getTradeJournal(filters = {}) {
     const params = new URLSearchParams();
     Object.entries(filters).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') params.append(k, v); });

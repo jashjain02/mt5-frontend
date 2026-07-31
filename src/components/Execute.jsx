@@ -10,6 +10,7 @@ import RuleSelectionPanel from './shared/RuleSelectionPanel';
 import OgThresholdPanel from './shared/OgThresholdPanel';
 import GroupingModeToggle from './shared/GroupingModeToggle';
 import useGroupingConfig from '../hooks/useGroupingConfig';
+import ExecutorDashboard from './ExecutorDashboard';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 const WS_URL   = API_BASE.replace(/^http/, 'ws') + '/execute/ws';
@@ -24,7 +25,6 @@ const TIMEFRAMES = ['M1','M5','M15','M30','H1','H4','D1','W1','MN1'];
 
 /* ─── Helpers ────────────────────────────────────────────────────────────── */
 const fmtPrice = (v) => (v == null ? '—' : Number(v).toFixed(5));
-const fmtPts   = (v) => (v == null ? '—' : (v >= 0 ? '+' : '') + Number(v).toFixed(2));
 const groupingModeLabel = (mode) =>
   mode === 'merge' ? 'Merge Rules' : mode === 'cumulative' ? 'Cumulative' : 'None';
 
@@ -544,10 +544,10 @@ export default function Execute() {
   const [accounts,   setAccounts]   = useState([]);
   const [executors,  setExecutors]  = useState([]);
   const [selectedId, setSelectedId] = useState(null);
-  const [trades,     setTrades]     = useState([]);
   const [error,      setError]      = useState('');
   const [launching,  setLaunching]  = useState(false);
   const [wsStatus,   setWsStatus]   = useState('disconnected');
+  const [wsMessage,  setWsMessage]  = useState(null);
 
   /* Elapsed ticker */
   const [tick, setTick] = useState(0);
@@ -578,12 +578,6 @@ export default function Execute() {
     } catch { /* ignore */ }
   }, [selectedId]);
 
-  /* ── Load trades when selected executor changes ─────────────────────────── */
-  useEffect(() => {
-    if (!selectedId) { setTrades([]); return; }
-    api.getExecutorTrades(selectedId).then(res => setTrades(res?.trades || [])).catch(() => {});
-  }, [selectedId]);
-
   /* ── WebSocket ──────────────────────────────────────────────────────────── */
   const connectWs = useCallback(() => {
     if (wsRef.current?.readyState === WebSocket.OPEN) return;
@@ -607,13 +601,13 @@ export default function Execute() {
           ));
         }
         if (msg.type === 'trade_opened' || msg.type === 'trade_closed') {
-          // Reload trades for selected executor
-          if (msg.executor_id === selectedId) {
-            api.getExecutorTrades(selectedId).then(res => setTrades(res?.trades || [])).catch(() => {});
-          }
           // Reload executor list to get updated open_trade info
           loadExecutors();
         }
+        // Forward every message down to ExecutorDashboard (a new object each
+        // time, so its panels' effects — keyed on wsMessage — fire) rather
+        // than have it open a second WebSocket to the same endpoint.
+        setWsMessage(msg);
       } catch { /* ignore */ }
     };
 
@@ -909,87 +903,13 @@ export default function Execute() {
           })}
         </div>
 
-        {/* Right: trade detail table */}
-        <div className="flex-1 min-w-0 flex flex-col gap-3">
-          <h3 className="text-xs font-semibold text-text-dim uppercase tracking-wider">
-            {selectedExec ? `Trades — ${selectedExec.symbol} ${selectedExec.timeframe}` : 'Trades'}
-          </h3>
-
-          {!selectedId && (
-            <div className="flex-1 flex items-center justify-center text-sm text-text-dim">
-              Select an executor to view its trades.
-            </div>
-          )}
-
-          {selectedId && trades.length === 0 && (
-            <div className="flex-1 flex items-center justify-center text-sm text-text-dim">
-              No trades yet for this executor.
-            </div>
-          )}
-
-          {trades.length > 0 && (() => {
-            const closed  = trades.filter(t => t.pnl_points != null);
-            const wins    = closed.filter(t => t.pnl_points > 0);
-            const netPts  = closed.reduce((s, t) => s + t.pnl_points, 0);
-            const netCur  = closed.reduce((s, t) => s + (t.pnl_currency ?? 0), 0);
-            const winRate = closed.length ? (wins.length / closed.length * 100).toFixed(1) : '—';
-            return (
-              <>
-                {/* Per-executor summary bar */}
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-dim bg-white/[0.02] border border-white/[0.06] rounded-xl px-3 py-2">
-                  <span>Trades: <span className="text-text-base font-medium">{trades.length}</span></span>
-                  <span>W: <span className="text-green-400">{wins.length}</span> / L: <span className="text-red-400">{closed.length - wins.length}</span></span>
-                  <span>Win Rate: <span className={wins.length / (closed.length || 1) >= 0.5 ? 'text-green-400' : 'text-red-400'}>{winRate}%</span></span>
-                  <span>Net P&L: <span className={`font-mono font-semibold ${netPts >= 0 ? 'text-green-400' : 'text-red-400'}`}>{fmtPts(netPts)} pts</span></span>
-                  {netCur !== 0 && <span className={`font-mono ${netCur >= 0 ? 'text-green-400' : 'text-red-400'}`}>{netCur >= 0 ? '+' : ''}${netCur.toFixed(2)}</span>}
-                </div>
-
-                <div className="overflow-auto rounded-xl border border-white/[0.06]">
-                  <table className="w-full text-xs whitespace-nowrap">
-                    <thead>
-                      <tr className="border-b border-white/[0.08] bg-white/[0.03]">
-                        {['#','Entry Time','Exit Time','Dir','Lots','Entry','Exit','SL','Duration','P&L pts','P&L $','Comm','Reason'].map(h => (
-                          <th key={h} className="px-3 py-2.5 text-left font-medium text-text-dim">{h}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {[...trades].reverse().map((t, idx) => {
-                        const pnl      = t.pnl_points;
-                        const isOpen   = t.exit_reason === 'open';
-                        const rowBg    = isOpen ? 'bg-yellow-400/[0.04]' : pnl > 0 ? 'bg-green-400/[0.04]' : 'bg-red-400/[0.04]';
-                        const pnlColor = isOpen ? 'text-yellow-400' : pnl > 0 ? 'text-green-400' : 'text-red-400';
-                        const curColor = (t.pnl_currency ?? 0) >= 0 ? 'text-green-400' : 'text-red-400';
-                        return (
-                          <tr key={t.id} className={`border-b border-white/[0.04] hover:bg-white/[0.04] transition-colors ${rowBg}`}>
-                            <td className="px-3 py-2 font-mono text-text-dim">{idx + 1}</td>
-                            <td className="px-3 py-2 font-mono text-text-muted">{t.entry_time?.slice(0, 16) ?? '—'}</td>
-                            <td className="px-3 py-2 font-mono text-text-muted">{t.exit_time?.slice(0, 16) ?? '—'}</td>
-                            <td className="px-3 py-2"><DirBadge dir={t.direction} /></td>
-                            <td className="px-3 py-2 font-mono text-text-muted">{t.lot_size ?? '—'}</td>
-                            <td className="px-3 py-2 font-mono text-text-base">{fmtPrice(t.entry_price)}</td>
-                            <td className="px-3 py-2 font-mono text-text-muted">{fmtPrice(t.exit_price)}</td>
-                            <td className="px-3 py-2 font-mono text-text-dim">{fmtPrice(t.sl)}</td>
-                            <td className="px-3 py-2 text-text-dim">{t.duration_seconds != null ? (() => { const h=Math.floor(t.duration_seconds/3600),m=Math.floor((t.duration_seconds%3600)/60); return h>0?`${h}h ${m}m`:m>0?`${m}m`:`${t.duration_seconds}s`; })() : '—'}</td>
-                            <td className={`px-3 py-2 font-mono font-semibold ${pnlColor}`}>{fmtPts(pnl)}</td>
-                            <td className={`px-3 py-2 font-mono ${curColor}`}>{t.pnl_currency != null ? `${t.pnl_currency>=0?'+':''}$${Math.abs(t.pnl_currency).toFixed(2)}` : '—'}</td>
-                            <td className="px-3 py-2 font-mono text-red-400/70">{t.commission != null ? `$${Math.abs(t.commission).toFixed(4)}` : '—'}</td>
-                            <td className="px-3 py-2">
-                              {t.exit_reason === 'SL' ? <span className="text-red-400">SL hit</span>
-                                : t.exit_reason === 'opposite_signal' ? <span className="text-blue-400">Opposite</span>
-                                : t.exit_reason === 'open' ? <span className="text-yellow-400">Open</span>
-                                : <span className="text-text-dim">{t.exit_reason}</span>}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            );
-          })()}
-        </div>
+        {/* Right: executor dashboard (Overview / Trades / Deals / Plan) */}
+        <ExecutorDashboard
+          executorId={selectedId}
+          symbol={selectedExec?.symbol}
+          timeframe={selectedExec?.timeframe}
+          wsMessage={wsMessage}
+        />
       </div>
     </motion.div>
   );
