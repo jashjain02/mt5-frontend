@@ -652,6 +652,19 @@ class ApiService {
     });
   }
 
+  // ── Backtest Defaults (per-user, per-timeframe) ───────────────────────────
+
+  async getBacktestDefault(timeframe) {
+    return this.request(`/backtest-defaults/${timeframe}`, { method: 'GET' });
+  }
+
+  async saveBacktestDefault(timeframe, config) {
+    return this.request(`/backtest-defaults/${timeframe}`, {
+      method: 'PUT',
+      body: JSON.stringify({ config }),
+    });
+  }
+
   async startExecutor(params) {
     return this.request('/execute/start', {
       method: 'POST',
@@ -669,6 +682,18 @@ class ApiService {
 
   async getExecutorTrades(executorId, limit = 200) {
     return this.request(`/execute/trades/${executorId}?limit=${limit}`, { method: 'GET' });
+  }
+
+  async getExecutorPlans(executorId, limit = 2000) {
+    return this.request(`/execute/plans/${executorId}?limit=${limit}`, { method: 'GET' });
+  }
+
+  async getExecutorDeals(executorId, limit = 200) {
+    return this.request(`/execute/deals/${executorId}?limit=${limit}`, { method: 'GET' });
+  }
+
+  async getExecutorOverview(executorId) {
+    return this.request(`/execute/overview/${executorId}`, { method: 'GET' });
   }
 
   async getTradeJournal(filters = {}) {

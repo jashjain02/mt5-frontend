@@ -10,30 +10,11 @@ import {
 } from 'recharts';
 import api from '../services/api';
 import BatchTradingPlanModal from './BatchTradingPlanModal';
-import { DYNAMIC_BUFFER_PCTS, DEFAULT_DYNAMIC_BRACKETS, bracketLabel, RC_CLOSE_LEVELS, FC_CLOSE_LEVELS, LEVEL_OPTIONS } from '../utils/mergeThresholdBrackets';
-
-// OG's own dynamic bracket layout — 5-wide bands up to 50, then 10-wide bands
-// beyond that (deliberately different shape from the normal threshold's
-// 12-row table; keyed on the OG ROW's own high-low range, not abs_range —
-// see cumulative_merge_service.py). Mirrors CumulativeTesting.jsx's own copy.
-const DEFAULT_OG_DYNAMIC_BRACKETS = [
-  { min: 0,   max: 5   },
-  { min: 5,   max: 10  },
-  { min: 10,  max: 15  },
-  { min: 15,  max: 20  },
-  { min: 20,  max: 25  },
-  { min: 25,  max: 30  },
-  { min: 30,  max: 35  },
-  { min: 35,  max: 40  },
-  { min: 40,  max: 45  },
-  { min: 45,  max: 50  },
-  { min: 50,  max: 60  },
-  { min: 60,  max: 70  },
-  { min: 70,  max: 80  },
-  { min: 80,  max: 90  },
-  { min: 90,  max: 100 },
-  { min: 100, max: null },
-].map(b => ({ ...b, pct: null }));
+import PlanTable from './shared/PlanTable';
+import RuleSelectionPanel from './shared/RuleSelectionPanel';
+import OgThresholdPanel from './shared/OgThresholdPanel';
+import GroupingModeToggle from './shared/GroupingModeToggle';
+import useGroupingConfig from '../hooks/useGroupingConfig';
 
 /* ─── Option sets ──────────────────────────────────────────────────────────── */
 const SYMBOLS = [
@@ -78,7 +59,7 @@ const periodToDates = (period) => {
 const fmt      = (secs) => `${String(Math.floor(secs / 60)).padStart(2,'0')}:${String(secs % 60).padStart(2,'0')}`;
 const fmtPrice = (v)    => (v == null ? '—' : Number(v).toFixed(5));
 const fmtPts   = (v)    => (v == null ? '—' : (v >= 0 ? '+' : '') + Number(v).toFixed(2));
-const fmtCurr  = (v, c='USD') => v == null ? '—' : `${v >= 0 ? '+' : ''}$${Math.abs(Number(v)).toFixed(2)}`;
+const fmtCurr  = (v, c='USD') => v == null ? '—' : `${v >= 0 ? '+' : '-'}$${Math.abs(Number(v)).toFixed(2)}`;
 const fmtNum   = (v, dp=2)    => v == null ? '—' : Number(v).toFixed(dp);
 const fmtPct   = (v)          => v == null ? '—' : `${Number(v).toFixed(2)}%`;
 
@@ -129,332 +110,6 @@ const Check = ({ checked, onChange, label }) => (
     </span>
     <span className="text-sm text-white group-hover:text-white transition-colors duration-150">{label}</span>
   </label>
-);
-
-// Shared rule-checklist + threshold-selector panel — renders once for Merge
-// Rules and once for Cumulative mode (each with its own independent state),
-// so the two grouping modes never share a rule/threshold selection.
-const RuleSelectionPanel = ({
-  label, threshold, setThreshold, customThreshold, setCustomThreshold,
-  dynamicBrackets, setDynamicBrackets,
-  rules, rulesLoading,
-  selectedRules, selectedExceptions,
-  toggleRule, toggleException, toggleAllRules,
-  excCloseFilters, setExcCloseFilter,
-  levelOverrides, setLevelOverride,
-}) => {
-  const totalExceptions = rules.reduce((n, r) => n + (r.exceptions?.length || 0), 0);
-  const activeExceptions = rules
-    .filter(r => selectedRules.has(r.id))
-    .reduce((n, r) => n + (r.exceptions || []).filter(e => selectedExceptions.has(e.id)).length, 0);
-
-  return (
-    <div className="flex flex-col gap-3 w-full mt-1">
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-xs text-white">Threshold:</span>
-          {['0.073', '0.146'].map(v => (
-            <button
-              key={v}
-              onClick={() => setThreshold(v)}
-              className={`px-3 py-1 rounded-lg text-xs font-medium border transition-all ${
-                threshold === v
-                  ? 'bg-violet-600 text-white border-violet-600'
-                  : 'text-gray-300 border-white/10 hover:border-violet-500'
-              }`}
-              style={threshold !== v ? { background: 'rgba(255,255,255,0.06)' } : {}}
-            >
-              {v === '0.073' ? '7.3%' : '14.6%'}
-            </button>
-          ))}
-          <button
-            onClick={() => setThreshold('custom')}
-            className={`px-3 py-1 rounded-lg text-xs font-medium border transition-all ${
-              threshold === 'custom'
-                ? 'bg-violet-600 text-white border-violet-600'
-                : 'text-gray-300 border-white/10 hover:border-violet-500'
-            }`}
-            style={threshold !== 'custom' ? { background: 'rgba(255,255,255,0.06)' } : {}}
-          >
-            Custom
-          </button>
-          {threshold === 'custom' && (
-            <div className="flex items-center gap-1">
-              <input
-                type="number"
-                min="0.1"
-                max="100"
-                step="0.1"
-                value={customThreshold}
-                onChange={e => setCustomThreshold(e.target.value)}
-                placeholder="e.g. 10"
-                className="input-dark w-20 text-xs"
-              />
-              <span className="text-xs text-white">%</span>
-            </div>
-          )}
-          <button
-            onClick={() => setThreshold('dynamic')}
-            className={`px-3 py-1 rounded-lg text-xs font-medium border transition-all ${
-              threshold === 'dynamic'
-                ? 'bg-violet-600 text-white border-violet-600'
-                : 'text-gray-300 border-white/10 hover:border-violet-500'
-            }`}
-            style={threshold !== 'dynamic' ? { background: 'rgba(255,255,255,0.06)' } : {}}
-          >
-            Dynamic (by range)
-          </button>
-        </div>
-        {threshold === 'dynamic' && (
-          <div className="rounded-lg border border-white/[0.08] p-3"
-               style={{ background: 'rgba(255,255,255,0.02)' }}>
-            <p className="text-xs text-gray-400 mb-2">
-              Buffer % is picked per bar from the band its ABS-RANGE falls into.
-            </p>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-              {dynamicBrackets.map((b, i) => (
-                <div key={i} className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-md" style={{ background: 'rgba(255,255,255,0.04)' }}>
-                  <span className="text-xs text-gray-300 whitespace-nowrap">{bracketLabel(b)}</span>
-                  <select
-                    value={b.pct ?? ''}
-                    onChange={e => {
-                      const pct = e.target.value === '' ? null : parseFloat(e.target.value);
-                      setDynamicBrackets(prev => prev.map((row, idx) => idx === i ? { ...row, pct } : row));
-                    }}
-                    className="text-xs rounded px-1.5 py-1 input-dark"
-                  >
-                    <option value="">—</option>
-                    {DYNAMIC_BUFFER_PCTS.map(p => (
-                      <option key={p} value={p}>{p}%</option>
-                    ))}
-                  </select>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="flex flex-col gap-2 w-full rounded-lg border border-white/[0.08] p-3"
-           style={{ background: 'rgba(255,255,255,0.02)' }}>
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-gray-400 uppercase tracking-wide">
-            {label} ({selectedRules.size}/{rules.length} selected
-            {totalExceptions > 0 ? ` · ${activeExceptions}/${totalExceptions} exceptions` : ''})
-          </span>
-          {rules.length > 0 && (
-            <button
-              onClick={toggleAllRules}
-              className="text-xs text-violet-400 hover:text-violet-300 font-medium"
-            >
-              {selectedRules.size === rules.length ? 'Deselect all' : 'Select all'}
-            </button>
-          )}
-        </div>
-
-        {rulesLoading && (
-          <span className="text-xs text-gray-400">Loading rules…</span>
-        )}
-        {!rulesLoading && rules.length === 0 && (
-          <span className="text-xs text-gray-500">No merge rules defined yet.</span>
-        )}
-
-        {rules.map(rule => {
-          const ruleChecked = selectedRules.has(rule.id);
-          const exceptions  = rule.exceptions || [];
-          return (
-            <div key={rule.id}>
-              <div
-                onClick={() => toggleRule(rule)}
-                className="w-full flex items-start gap-3 p-2.5 rounded-lg cursor-pointer transition-all"
-                style={ruleChecked
-                  ? { background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.35)' }
-                  : { background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}
-              >
-                <span className={`mt-0.5 w-4 h-4 rounded flex-shrink-0 flex items-center justify-center border transition-colors ${
-                  ruleChecked ? 'bg-violet-600 border-violet-600' : 'bg-white/[0.06] border-white/[0.15]'
-                }`}>
-                  {ruleChecked && (
-                    <svg viewBox="0 0 10 8" className="w-2 h-2 fill-none stroke-white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M1 4l2.5 2.5L9 1"/>
-                    </svg>
-                  )}
-                </span>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className={`text-xs font-bold ${ruleChecked ? 'text-violet-400' : 'text-gray-500'}`}>
-                      #{rule.rule_order ?? rule.id}
-                    </span>
-                    <span className={`text-xs font-medium ${ruleChecked ? 'text-white' : 'text-gray-400'}`}>
-                      {rule.name}
-                    </span>
-                  </div>
-                  {rule.description && (
-                    <span className="text-xs text-gray-500">{rule.description.split('\n')[0]}</span>
-                  )}
-                </div>
-              </div>
-
-              {ruleChecked && exceptions.length > 0 && (
-                <div className="ml-7 mt-1 space-y-1">
-                  {exceptions.map(exc => {
-                    const excChecked = selectedExceptions.has(exc.id);
-                    const closeLevels = exc.trigger_direction === 'ABOVE'
-                      ? RC_CLOSE_LEVELS
-                      : exc.trigger_direction === 'BELOW'
-                        ? FC_CLOSE_LEVELS
-                        : null;
-                    const levelSlots = exc.level_slots || [];
-                    return (
-                      <div key={exc.id}>
-                        <div
-                          onClick={() => toggleException(exc.id)}
-                          className="flex items-center gap-2 px-2.5 py-1.5 rounded-md cursor-pointer transition-all"
-                          style={excChecked
-                            ? { background: 'rgba(139,92,246,0.08)', border: '1px solid rgba(139,92,246,0.25)' }
-                            : { background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}
-                        >
-                          <span className={`w-3.5 h-3.5 rounded flex-shrink-0 flex items-center justify-center border transition-colors ${
-                            excChecked ? 'bg-violet-500 border-violet-500' : 'bg-white/[0.06] border-white/[0.15]'
-                          }`}>
-                            {excChecked && (
-                              <svg viewBox="0 0 10 8" className="w-2 h-2 fill-none stroke-white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                                <path d="M1 4l2.5 2.5L9 1"/>
-                              </svg>
-                            )}
-                          </span>
-                          <span className={`text-xs flex-1 ${excChecked ? 'text-violet-300' : 'text-gray-500 line-through'}`}>
-                            {exc.name}
-                          </span>
-                          {excChecked && closeLevels && (
-                            <select
-                              value={excCloseFilters[exc.id] || ''}
-                              onClick={e => e.stopPropagation()}
-                              onChange={e => { e.stopPropagation(); setExcCloseFilter(exc.id, e.target.value); }}
-                              className="text-xs rounded-md px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-violet-500 max-w-[160px]"
-                              style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)', color: '#d1d5db' }}
-                            >
-                              <option value="">No close filter</option>
-                              {closeLevels.map(opt => (
-                                <option key={opt.value} value={opt.value}>{opt.label}</option>
-                              ))}
-                            </select>
-                          )}
-                        </div>
-                        {excChecked && levelSlots.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5 mt-1 mb-1 ml-6">
-                            {levelSlots.map(slot => (
-                              <div
-                                key={slot.var}
-                                className="flex items-center gap-1 px-1.5 py-0.5 rounded"
-                                style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}
-                              >
-                                <span className="text-[10px] text-gray-500 font-mono uppercase">
-                                  {slot.family}{slot.variant ? ` ${slot.variant}` : ''}
-                                </span>
-                                <select
-                                  value={levelOverrides[exc.id]?.[slot.var] || slot.level}
-                                  onChange={e => setLevelOverride(
-                                    exc.id, slot.var,
-                                    e.target.value === slot.level ? null : e.target.value,
-                                  )}
-                                  className="text-[10px] rounded px-1 py-0.5 focus:outline-none focus:ring-1 focus:ring-violet-500"
-                                  style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)', color: '#d1d5db' }}
-                                >
-                                  {LEVEL_OPTIONS.map(opt => (
-                                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                                  ))}
-                                </select>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-};
-
-// Cumulative-only OG New High/Low % panel — a second, independent threshold
-// (fixed % or dynamic-by-OG-range) layered on top of RuleSelectionPanel's
-// rule-fire threshold. Mirrors CumulativeTesting.jsx's own OG panel.
-const OgThresholdPanel = ({ ogPct, setOgPct, ogThresholdMode, setOgThresholdMode, ogDynamicBrackets, setOgDynamicBrackets }) => (
-  <div className="flex flex-col gap-2 w-full mt-1 pb-2 mb-1 border-b border-white/[0.06]">
-    <label className="text-xs font-semibold text-gray-400 uppercase tracking-wide">
-      OG New High / Low % <span className="text-pink-400 normal-case font-normal">(splits a merging bar into its own OG row even without a rule firing)</span>
-    </label>
-    <div className="flex items-center gap-3 flex-wrap">
-      <button
-        onClick={() => setOgThresholdMode('fixed')}
-        className={`px-3 py-1 rounded-lg text-xs font-medium border transition-all ${
-          ogThresholdMode === 'fixed'
-            ? 'bg-pink-600 text-white border-pink-600'
-            : 'text-gray-300 border-white/10 hover:border-pink-500'
-        }`}
-        style={ogThresholdMode !== 'fixed' ? { background: 'rgba(255,255,255,0.06)' } : {}}
-      >
-        Fixed
-      </button>
-      {ogThresholdMode === 'fixed' && (
-        <div className="flex items-center gap-1">
-          <span className="text-xs text-gray-400">OG New High / Low</span>
-          <input
-            type="number" min="0.1" max="100" step="0.1"
-            value={ogPct}
-            onChange={e => setOgPct(e.target.value)}
-            className="input-dark w-20 text-xs"
-          />
-          <span className="text-xs text-white">%</span>
-        </div>
-      )}
-      <button
-        onClick={() => setOgThresholdMode('dynamic')}
-        className={`px-3 py-1 rounded-lg text-xs font-medium border transition-all ${
-          ogThresholdMode === 'dynamic'
-            ? 'bg-pink-600 text-white border-pink-600'
-            : 'text-gray-300 border-white/10 hover:border-pink-500'
-        }`}
-        style={ogThresholdMode !== 'dynamic' ? { background: 'rgba(255,255,255,0.06)' } : {}}
-      >
-        Dynamic (by OG range)
-      </button>
-    </div>
-    {ogThresholdMode === 'dynamic' && (
-      <div className="rounded-lg border border-white/[0.08] p-3"
-           style={{ background: 'rgba(255,255,255,0.02)' }}>
-        <p className="text-xs text-gray-400 mb-2">
-          One shared % (applied to both OG New High and OG New Low) is picked per bar from the band the active OG ROW's own high-low range falls into.
-        </p>
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-          {ogDynamicBrackets.map((b, i) => (
-            <div key={i} className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-md" style={{ background: 'rgba(255,255,255,0.04)' }}>
-              <span className="text-xs text-gray-300 whitespace-nowrap">{bracketLabel(b)}</span>
-              <select
-                value={b.pct ?? ''}
-                onChange={e => {
-                  const pct = e.target.value === '' ? null : parseFloat(e.target.value);
-                  setOgDynamicBrackets(prev => prev.map((row, idx) => idx === i ? { ...row, pct } : row));
-                }}
-                className="text-xs rounded px-1.5 py-1 input-dark"
-              >
-                <option value="">—</option>
-                {DYNAMIC_BUFFER_PCTS.map(p => (
-                  <option key={p} value={p}>{p}%</option>
-                ))}
-              </select>
-            </div>
-          ))}
-        </div>
-      </div>
-    )}
-  </div>
 );
 
 const SubTab = ({ label, active, onClick }) => (
@@ -638,6 +293,7 @@ const TradeTable = ({ trades, barPlan, symbol, timeframe }) => {
                   <td className="px-3 py-2">
                     <button
                       disabled={!planRow}
+                      title={planRow ? undefined : 'No prior bar data available to build a plan for this trade'}
                       onClick={() => planRow && setTradingPlan({
                         ts: planRow.plan_bar_ts,
                         rowId: idx,
@@ -715,94 +371,6 @@ const DealTable = ({ deals }) => {
           })}
         </tbody>
       </table>
-    </div>
-  );
-};
-
-const PlanTable = ({ barPlan, truncated, symbol, timeframe }) => {
-  const [tradingPlan, setTradingPlan] = useState(null);
-
-  if (!barPlan || barPlan.length === 0) {
-    return <p className="text-sm text-text-dim text-center py-8">No plan data for this run.</p>;
-  }
-  return (
-    <div className="flex flex-col gap-2">
-      {truncated && (
-        <p className="text-xs text-yellow-400">
-          This range produced more bars than can be shown at once — displaying the first {barPlan.length} rows.
-        </p>
-      )}
-      <div className="overflow-x-auto rounded-xl border border-white/[0.06]">
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="border-b border-white/[0.08] bg-white/[0.03]">
-              {['#','Start','End','Bars','Merged?','Action','Direction','Trigger Level','Trigger Price',''].map(h => (
-                <th key={h} className="px-3 py-2.5 text-left font-medium text-white whitespace-nowrap">{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {barPlan.map((row, idx) => {
-              const fired = row.action_condition_no != null;
-              const dir = row.trigger_direction === 'ABOVE' ? 'BUY' : row.trigger_direction === 'BELOW' ? 'SELL' : null;
-              return (
-                <tr key={idx} className={`border-b border-white/[0.04] hover:bg-white/[0.04] transition-colors ${
-                  row.is_merged ? 'bg-indigo-400/[0.03]' : fired ? 'bg-green-400/[0.03]' : ''
-                }`}>
-                  <td className="px-3 py-2 font-mono text-white">{idx + 1}</td>
-                  <td className="px-3 py-2 font-mono text-white whitespace-nowrap">{row.bar_start_uk?.slice(0,16) ?? '—'}</td>
-                  <td className="px-3 py-2 font-mono text-white whitespace-nowrap">{row.bar_end_uk?.slice(0,16) ?? '—'}</td>
-                  <td className="px-3 py-2 font-mono text-white">{row.bars_count}</td>
-                  <td className="px-3 py-2">
-                    {row.og_trigger_type != null
-                      ? <span className={`text-xs font-semibold px-1.5 py-0.5 rounded ${
-                          row.og_trigger_type === 'rule' ? 'bg-blue-400/10 text-blue-300' : 'bg-pink-400/10 text-pink-300'
-                        }`}>
-                          {row.og_trigger_type === 'rule' ? 'OG · RULE' : 'OG · THRESHOLD'}
-                        </span>
-                      : row.is_merged
-                        ? <span className="text-xs font-semibold px-1.5 py-0.5 rounded bg-indigo-400/10 text-indigo-300">MERGED</span>
-                        : <span className="text-xs text-text-dim">—</span>}
-                  </td>
-                  <td className="px-3 py-2">
-                    {fired
-                      ? <span className="text-xs font-semibold px-1.5 py-0.5 rounded bg-blue-400/10 text-blue-300">C{row.action_condition_no}</span>
-                      : <span className="text-xs text-text-dim">—</span>}
-                  </td>
-                  <td className="px-3 py-2">{dir ? <DirBadge dir={dir} /> : <span className="text-text-dim">—</span>}</td>
-                  <td className="px-3 py-2 text-white whitespace-nowrap">{row.trigger_level_name ?? '—'}</td>
-                  <td className="px-3 py-2 font-mono text-white">{fmtPrice(row.trigger_level_value)}</td>
-                  <td className="px-3 py-2">
-                    <button
-                      onClick={() => setTradingPlan({
-                        ts: row.plan_bar_ts,
-                        rowId: idx,
-                        barDetail: row.bar_details?.[row.bar_details.length - 1] ?? null,
-                        prevRows: barPlan.slice(Math.max(0, idx - 3), idx),
-                        currentRow: row,
-                      })}
-                      style={{ background: 'rgba(16,185,129,0.15)', border: '1px solid rgba(16,185,129,0.30)', color: '#10b981' }}
-                      className="flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium hover:bg-emerald-500/20 transition-colors whitespace-nowrap"
-                    >
-                      <BarChart2 size={11} /> Plan
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <BatchTradingPlanModal
-        ts={tradingPlan?.ts}
-        symbol={symbol}
-        timeframe={timeframe}
-        barDetail={tradingPlan?.barDetail}
-        prevRows={tradingPlan?.prevRows}
-        currentRow={tradingPlan?.currentRow}
-        rowId={tradingPlan?.rowId}
-        onClose={() => setTradingPlan(null)}
-      />
     </div>
   );
 };
@@ -969,34 +537,32 @@ export default function Backtest() {
   const [swapLong,    setSwapLong]    = useState('-6.4');
   const [swapShort,   setSwapShort]   = useState('-0.6');
 
-  // ── Grouping mode: 'none' | 'merge' | 'cumulative' — mutually exclusive ────
-  const [groupingMode, setGroupingMode] = useState('none');
-  const useMergeRules = groupingMode === 'merge';
-  const useCumulative = groupingMode === 'cumulative';
-
-  // ── Merge-rules state ──────────────────────────────────────────────────────
-  const [mergeRules,        setMergeRules]        = useState([]);          // from DB — shared with Cumulative below
-  const [selectedMergeRules,setSelectedMergeRules]= useState(new Set());
-  const [selectedMergeExceptions, setSelectedMergeExceptions] = useState(new Set());
-  const [mergeThreshold,    setMergeThreshold]    = useState('0.146');
-  const [customMergeThreshold, setCustomMergeThreshold] = useState('');
-  const [mergeDynamicBrackets, setMergeDynamicBrackets] = useState(() => DEFAULT_DYNAMIC_BRACKETS.map(b => ({ ...b })));
-  const [mergeRulesLoading, setMergeRulesLoading] = useState(false);
-  const [excCloseFilters,   setExcCloseFilters]   = useState({});  // {excId: levelName}
-  const [levelOverrides,    setLevelOverrides]    = useState({});  // {excId: {varName: newLevelSuffix}} — test-run-only
-
-  // ── Cumulative state — fully independent from Merge Rules' own selection,
-  //    plus its own OG New High/Low threshold on top ─────────────────────────
-  const [selectedCumulativeRules,      setSelectedCumulativeRules]      = useState(new Set());
-  const [selectedCumulativeExceptions, setSelectedCumulativeExceptions] = useState(new Set());
-  const [cumulativeThreshold,       setCumulativeThreshold]       = useState('0.146');
-  const [customCumulativeThreshold, setCustomCumulativeThreshold] = useState('');
-  const [cumulativeDynamicBrackets, setCumulativeDynamicBrackets] = useState(() => DEFAULT_DYNAMIC_BRACKETS.map(b => ({ ...b })));
-  const [cumExcCloseFilters, setCumExcCloseFilters] = useState({});
-  const [cumLevelOverrides,  setCumLevelOverrides]  = useState({});
-  const [ogPct,             setOgPct]             = useState('20');   // fixed-mode OG % (High and Low share one value)
-  const [ogThresholdMode,   setOgThresholdMode]   = useState('fixed'); // 'fixed' | 'dynamic'
-  const [ogDynamicBrackets, setOgDynamicBrackets] = useState(() => DEFAULT_OG_DYNAMIC_BRACKETS.map(b => ({ ...b })));
+  // ── Grouping mode (None/Merge Rules/Cumulative) + rule selection + thresholds
+  //    — shared with Execute.jsx's live executor config via useGroupingConfig ──
+  const {
+    mergeRules, setMergeRules, mergeRulesLoading, setMergeRulesLoading,
+    groupingMode, setGroupingMode, useMergeRules, useCumulative,
+    selectedMergeRules, setSelectedMergeRules,
+    selectedMergeExceptions, setSelectedMergeExceptions,
+    mergeThreshold, setMergeThreshold,
+    customMergeThreshold, setCustomMergeThreshold,
+    mergeDynamicBrackets, setMergeDynamicBrackets,
+    excCloseFilters, setExcCloseFilters, setExcCloseFilter,
+    levelOverrides, setLevelOverrides, setLevelOverride,
+    mergeRequiredConditions, toggleMergeRequiredCondition,
+    toggleMergeRule, toggleMergeException, toggleAllMergeRules,
+    selectedCumulativeRules, setSelectedCumulativeRules,
+    selectedCumulativeExceptions, setSelectedCumulativeExceptions,
+    cumulativeThreshold, setCumulativeThreshold,
+    customCumulativeThreshold, setCustomCumulativeThreshold,
+    cumulativeDynamicBrackets, setCumulativeDynamicBrackets,
+    cumExcCloseFilters, setCumExcCloseFilters, setCumExcCloseFilter,
+    cumLevelOverrides, setCumLevelOverrides, setCumLevelOverride,
+    cumulativeRequiredConditions, toggleCumulativeRequiredCondition,
+    ogPct, setOgPct, ogThresholdMode, setOgThresholdMode, ogDynamicBrackets, setOgDynamicBrackets,
+    toggleCumulativeRule, toggleCumulativeException, toggleAllCumulativeRules,
+    buildGroupingDefaultsConfig, buildGroupingPayload,
+  } = useGroupingConfig();
 
   const [activeSubTab, setActiveSubTab] = useState('overview');
   const [isRunning,   setIsRunning]   = useState(false);
@@ -1006,6 +572,8 @@ export default function Backtest() {
   const [lastRequestPayload, setLastRequestPayload] = useState(null);
   const [exporting,   setExporting]   = useState(false);
   const [exportError, setExportError] = useState(null);
+  const [savingDefault,     setSavingDefault]     = useState(false);
+  const [saveDefaultNotice, setSaveDefaultNotice] = useState(null);
 
   const timerRef = useRef(null);
   const abortRef = useRef(false);
@@ -1019,131 +587,88 @@ export default function Backtest() {
   useEffect(() => {
     // Shared rules table (MergeRuleModel) — fetched once, reused by both the
     // Merge Rules and Cumulative panels, since both select from the same list.
-    if ((!useMergeRules && !useCumulative) || mergeRules.length > 0) return;
-    setMergeRulesLoading(true);
-    api.getMergeRules()
-      .then(resp => {
-        const rules = resp?.rules || [];
-        setMergeRules(rules);
-        setSelectedMergeRules(new Set(rules.map(r => r.id)));
+    // Also loads this timeframe's saved "Save to Default" config (if any) and
+    // re-runs on every timeframe change, since defaults are saved per timeframe.
+    let cancelled = false;
+    (async () => {
+      setMergeRulesLoading(true);
+      try {
+        let rules = mergeRules;
+        if (rules.length === 0) {
+          const rulesResp = await api.getMergeRules();
+          rules = rulesResp?.rules || [];
+          if (!cancelled) setMergeRules(rules);
+        }
+
+        const defResp = await api.getBacktestDefault(timeframe).catch(() => null);
+        const cfg = defResp?.default?.config || null;
+        if (cancelled) return;
+
+        if (cfg) {
+          if (cfg.symbol) setSymbol(cfg.symbol);
+          if (cfg.modelling) setModelling(cfg.modelling);
+          if (cfg.deposit != null) setDeposit(cfg.deposit);
+          if (cfg.currency) setCurrency(cfg.currency);
+          if (cfg.leverage) setLeverage(cfg.leverage);
+          if (cfg.lotSize != null) setLotSize(cfg.lotSize);
+          if (cfg.commission != null) setCommission(cfg.commission);
+          if (cfg.spread != null) setSpread(cfg.spread);
+          if (cfg.swapLong != null) setSwapLong(cfg.swapLong);
+          if (cfg.swapShort != null) setSwapShort(cfg.swapShort);
+          if (cfg.groupingMode) setGroupingMode(cfg.groupingMode);
+          if (cfg.merge) {
+            if (cfg.merge.threshold) setMergeThreshold(cfg.merge.threshold);
+            if (cfg.merge.customThreshold != null) setCustomMergeThreshold(cfg.merge.customThreshold);
+            if (cfg.merge.dynamicBrackets) setMergeDynamicBrackets(cfg.merge.dynamicBrackets);
+            if (cfg.merge.excCloseFilters) setExcCloseFilters(cfg.merge.excCloseFilters);
+            if (cfg.merge.levelOverrides) setLevelOverrides(cfg.merge.levelOverrides);
+          }
+          if (cfg.cumulative) {
+            if (cfg.cumulative.threshold) setCumulativeThreshold(cfg.cumulative.threshold);
+            if (cfg.cumulative.customThreshold != null) setCustomCumulativeThreshold(cfg.cumulative.customThreshold);
+            if (cfg.cumulative.dynamicBrackets) setCumulativeDynamicBrackets(cfg.cumulative.dynamicBrackets);
+            if (cfg.cumulative.ogPct != null) setOgPct(cfg.cumulative.ogPct);
+            if (cfg.cumulative.ogThresholdMode) setOgThresholdMode(cfg.cumulative.ogThresholdMode);
+            if (cfg.cumulative.ogDynamicBrackets) setOgDynamicBrackets(cfg.cumulative.ogDynamicBrackets);
+            if (cfg.cumulative.excCloseFilters) setCumExcCloseFilters(cfg.cumulative.excCloseFilters);
+            if (cfg.cumulative.levelOverrides) setCumLevelOverrides(cfg.cumulative.levelOverrides);
+          }
+        }
+
+        const allRuleIds = rules.map(r => r.id);
         const allExcIds = rules.flatMap(r => (r.exceptions || []).map(e => e.id));
-        setSelectedMergeExceptions(new Set(allExcIds));
-        setSelectedCumulativeRules(new Set(rules.map(r => r.id)));
-        setSelectedCumulativeExceptions(new Set(allExcIds));
-      })
-      .catch(() => {})
-      .finally(() => setMergeRulesLoading(false));
-  }, [useMergeRules, useCumulative]);
+        const pick = (savedIds, allIds) => savedIds ? savedIds.filter(id => allIds.includes(id)) : allIds;
+        setSelectedMergeRules(new Set(pick(cfg?.merge?.selectedRules, allRuleIds)));
+        setSelectedMergeExceptions(new Set(pick(cfg?.merge?.selectedExceptions, allExcIds)));
+        setSelectedCumulativeRules(new Set(pick(cfg?.cumulative?.selectedRules, allRuleIds)));
+        setSelectedCumulativeExceptions(new Set(pick(cfg?.cumulative?.selectedExceptions, allExcIds)));
+      } catch {
+        // ignore — fall back to whatever state already exists
+      } finally {
+        if (!cancelled) setMergeRulesLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [timeframe]);
 
-  const toggleMergeRule = (rule) => {
-    const excIds = (rule.exceptions || []).map(e => e.id);
-    const isChecked = selectedMergeRules.has(rule.id);
-    setSelectedMergeRules(prev => {
-      const next = new Set(prev);
-      isChecked ? next.delete(rule.id) : next.add(rule.id);
-      return next;
-    });
-    setSelectedMergeExceptions(prev => {
-      const next = new Set(prev);
-      if (isChecked) excIds.forEach(id => next.delete(id));
-      else            excIds.forEach(id => next.add(id));
-      return next;
-    });
-  };
+  // ── "Save to Default" — persists the current config as this user's default
+  //    for the *currently selected timeframe* (each timeframe has its own). ──
+  const buildDefaultsConfig = () => ({
+    symbol, modelling,
+    deposit, currency, leverage, lotSize, commission, spread, swapLong, swapShort,
+    ...buildGroupingDefaultsConfig(),
+  });
 
-  const toggleMergeException = (excId) => {
-    setSelectedMergeExceptions(prev => {
-      const next = new Set(prev);
-      next.has(excId) ? next.delete(excId) : next.add(excId);
-      return next;
-    });
-  };
-
-  const setExcCloseFilter = (excId, level) => {
-    setExcCloseFilters(prev => {
-      const next = { ...prev };
-      if (level) next[excId] = level;
-      else delete next[excId];
-      return next;
-    });
-  };
-  const setLevelOverride = (excId, varName, newLevel) => {
-    setLevelOverrides(prev => {
-      const next = { ...prev };
-      const forExc = { ...(next[excId] || {}) };
-      if (newLevel) forExc[varName] = newLevel;
-      else delete forExc[varName];
-      if (Object.keys(forExc).length > 0) next[excId] = forExc;
-      else delete next[excId];
-      return next;
-    });
-  };
-
-  const toggleAllMergeRules = () => {
-    const allSelected = selectedMergeRules.size === mergeRules.length;
-    if (allSelected) {
-      setSelectedMergeRules(new Set());
-      setSelectedMergeExceptions(new Set());
-    } else {
-      setSelectedMergeRules(new Set(mergeRules.map(r => r.id)));
-      setSelectedMergeExceptions(new Set(mergeRules.flatMap(r => (r.exceptions || []).map(e => e.id))));
-    }
-  };
-
-  // ── Cumulative's own rule/exception toggles — independent state from Merge
-  //    Rules', same underlying `mergeRules` list ─────────────────────────────
-  const toggleCumulativeRule = (rule) => {
-    const excIds = (rule.exceptions || []).map(e => e.id);
-    const isChecked = selectedCumulativeRules.has(rule.id);
-    setSelectedCumulativeRules(prev => {
-      const next = new Set(prev);
-      isChecked ? next.delete(rule.id) : next.add(rule.id);
-      return next;
-    });
-    setSelectedCumulativeExceptions(prev => {
-      const next = new Set(prev);
-      if (isChecked) excIds.forEach(id => next.delete(id));
-      else            excIds.forEach(id => next.add(id));
-      return next;
-    });
-  };
-
-  const toggleCumulativeException = (excId) => {
-    setSelectedCumulativeExceptions(prev => {
-      const next = new Set(prev);
-      next.has(excId) ? next.delete(excId) : next.add(excId);
-      return next;
-    });
-  };
-
-  const setCumExcCloseFilter = (excId, level) => {
-    setCumExcCloseFilters(prev => {
-      const next = { ...prev };
-      if (level) next[excId] = level;
-      else delete next[excId];
-      return next;
-    });
-  };
-  const setCumLevelOverride = (excId, varName, newLevel) => {
-    setCumLevelOverrides(prev => {
-      const next = { ...prev };
-      const forExc = { ...(next[excId] || {}) };
-      if (newLevel) forExc[varName] = newLevel;
-      else delete forExc[varName];
-      if (Object.keys(forExc).length > 0) next[excId] = forExc;
-      else delete next[excId];
-      return next;
-    });
-  };
-
-  const toggleAllCumulativeRules = () => {
-    const allSelected = selectedCumulativeRules.size === mergeRules.length;
-    if (allSelected) {
-      setSelectedCumulativeRules(new Set());
-      setSelectedCumulativeExceptions(new Set());
-    } else {
-      setSelectedCumulativeRules(new Set(mergeRules.map(r => r.id)));
-      setSelectedCumulativeExceptions(new Set(mergeRules.flatMap(r => (r.exceptions || []).map(e => e.id))));
+  const handleSaveDefault = async () => {
+    setSavingDefault(true);
+    setSaveDefaultNotice(null);
+    try {
+      await api.saveBacktestDefault(timeframe, buildDefaultsConfig());
+      setSaveDefaultNotice({ ok: true, msg: `Saved as your default for ${timeframe}.` });
+    } catch (err) {
+      setSaveDefaultNotice({ ok: false, msg: err.message || 'Failed to save default.' });
+    } finally {
+      setSavingDefault(false);
     }
   };
 
@@ -1157,49 +682,12 @@ export default function Backtest() {
 
     if (!strategy) { setError('Please select a strategy first.'); return; }
 
-    let parsedMergeThreshold = 0.146;
-    let mergeDynamicBufferBrackets = null;
-    if (useMergeRules) {
-      if (mergeThreshold === 'dynamic') {
-        mergeDynamicBufferBrackets = mergeDynamicBrackets.map(b => ({ min: b.min, max: b.max, pct: Math.round((b.pct ?? 14.6) * 10) / 1000 }));
-      } else {
-        parsedMergeThreshold = mergeThreshold === 'custom'
-          ? parseFloat(customMergeThreshold) / 100
-          : parseFloat(mergeThreshold);
-        if (!parsedMergeThreshold || parsedMergeThreshold <= 0 || parsedMergeThreshold > 1) {
-          setError('Invalid merge threshold value.');
-          return;
-        }
-      }
-    }
-
-    let parsedCumulativeThreshold = 0.146;
-    let cumulativeDynamicBufferBrackets = null;
-    let parsedOgHighPct = 0.2;
-    let parsedOgLowPct = 0.2;
-    let ogDynamicBufferBrackets = null;
-    if (useCumulative) {
-      if (cumulativeThreshold === 'dynamic') {
-        cumulativeDynamicBufferBrackets = cumulativeDynamicBrackets.map(b => ({ min: b.min, max: b.max, pct: Math.round((b.pct ?? 14.6) * 10) / 1000 }));
-      } else {
-        parsedCumulativeThreshold = cumulativeThreshold === 'custom'
-          ? parseFloat(customCumulativeThreshold) / 100
-          : parseFloat(cumulativeThreshold);
-        if (!parsedCumulativeThreshold || parsedCumulativeThreshold <= 0 || parsedCumulativeThreshold > 1) {
-          setError('Invalid cumulative threshold value.');
-          return;
-        }
-      }
-      if (ogThresholdMode === 'dynamic') {
-        ogDynamicBufferBrackets = ogDynamicBrackets.map(b => ({ min: b.min, max: b.max, pct: Math.round((b.pct ?? 14.6) * 10) / 1000 }));
-      } else {
-        parsedOgHighPct = parseFloat(ogPct) / 100;
-        parsedOgLowPct  = parsedOgHighPct;
-        if (!parsedOgHighPct || parsedOgHighPct <= 0 || parsedOgHighPct > 1) {
-          setError('Invalid OG New High/Low % value.');
-          return;
-        }
-      }
+    let groupingPayload;
+    try {
+      groupingPayload = buildGroupingPayload();
+    } catch (err) {
+      setError(err.message);
+      return;
     }
 
     setResults(null);
@@ -1213,18 +701,6 @@ export default function Backtest() {
     timerRef.current = setInterval(() => setElapsed(e => e + 1), 1000);
 
     try {
-      // Only send *_selected_exceptions if the user actually deselected one;
-      // null lets the backend default to "all active exceptions".
-      const selectedParentExcIds = mergeRules
-        .filter(r => selectedMergeRules.has(r.id))
-        .flatMap(r => (r.exceptions || []).map(e => e.id));
-      const someExcExcluded = selectedParentExcIds.some(id => !selectedMergeExceptions.has(id));
-
-      const selectedCumParentExcIds = mergeRules
-        .filter(r => selectedCumulativeRules.has(r.id))
-        .flatMap(r => (r.exceptions || []).map(e => e.id));
-      const someCumExcExcluded = selectedCumParentExcIds.some(id => !selectedCumulativeExceptions.has(id));
-
       const backtestPayload = {
         strategy, symbol, timeframe,
         start_date: startDate, end_date: endDate,
@@ -1235,36 +711,7 @@ export default function Backtest() {
         spread:             Number.isFinite(parseFloat(spread))     ? parseFloat(spread)     : 3,
         swap_long:          Number.isFinite(parseFloat(swapLong))   ? parseFloat(swapLong)   : -6.4,
         swap_short:         Number.isFinite(parseFloat(swapShort))  ? parseFloat(swapShort)  : -0.6,
-        // Merge-aware mode
-        use_merge_rules: useMergeRules,
-        ...(useMergeRules && {
-          merge_rules:      Array.from(selectedMergeRules).sort((a, b) => a - b),
-          merge_threshold:  parsedMergeThreshold,
-          merge_threshold_mode: mergeThreshold === 'dynamic' ? 'dynamic' : 'fixed',
-          merge_dynamic_buffer_brackets: mergeDynamicBufferBrackets,
-          merge_selected_exceptions: someExcExcluded
-            ? Array.from(selectedMergeExceptions).sort((a, b) => a - b)
-            : null,
-          merge_exception_close_filters: Object.keys(excCloseFilters).length > 0 ? excCloseFilters : null,
-          merge_level_overrides: Object.keys(levelOverrides).length > 0 ? levelOverrides : null,
-        }),
-        // Cumulative-aware mode — OG-ROW grouping instead of plain merge grouping
-        use_cumulative: useCumulative,
-        ...(useCumulative && {
-          cumulative_rules:      Array.from(selectedCumulativeRules).sort((a, b) => a - b),
-          og_high_pct: parsedOgHighPct,
-          og_low_pct:  parsedOgLowPct,
-          og_threshold_mode: ogThresholdMode,
-          og_dynamic_buffer_brackets: ogDynamicBufferBrackets,
-          cumulative_threshold:  parsedCumulativeThreshold,
-          cumulative_threshold_mode: cumulativeThreshold === 'dynamic' ? 'dynamic' : 'fixed',
-          cumulative_dynamic_buffer_brackets: cumulativeDynamicBufferBrackets,
-          cumulative_selected_exceptions: someCumExcExcluded
-            ? Array.from(selectedCumulativeExceptions).sort((a, b) => a - b)
-            : null,
-          cumulative_exception_close_filters: Object.keys(cumExcCloseFilters).length > 0 ? cumExcCloseFilters : null,
-          cumulative_level_overrides: Object.keys(cumLevelOverrides).length > 0 ? cumLevelOverrides : null,
-        }),
+        ...groupingPayload,
       };
 
       const data = await api.runBacktest(backtestPayload);
@@ -1404,6 +851,22 @@ export default function Backtest() {
       {/* ── Config card ──────────────────────────────────────────────────── */}
       <div className="card-dark p-6 flex flex-col gap-0.5">
 
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-xs text-text-dim">Backtest Configuration</span>
+          <button
+            onClick={handleSaveDefault}
+            disabled={savingDefault}
+            className="flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium border border-white/10 text-text-muted hover:border-accent hover:text-text-base transition-all disabled:opacity-50"
+          >
+            {savingDefault ? 'Saving…' : `Save as Default (${timeframe})`}
+          </button>
+        </div>
+        {saveDefaultNotice && (
+          <p className={`text-xs mb-2 ${saveDefaultNotice.ok ? 'text-green-400' : 'text-red-400'}`}>
+            {saveDefaultNotice.msg}
+          </p>
+        )}
+
         <Row label="Strategy">
           <Sel value={strategy} onChange={setStrategy} className="flex-1 max-w-md">
             <option value="strategy_1">Strategy 1 — UTP/DTP Cross</option>
@@ -1504,26 +967,7 @@ export default function Backtest() {
         </Row>
 
         <Row label="Grouping Mode">
-          <div className="flex items-center gap-2">
-            {[
-              ['none', 'None'],
-              ['merge', 'Merge Rules'],
-              ['cumulative', 'Cumulative'],
-            ].map(([mode, label]) => (
-              <button
-                key={mode}
-                onClick={() => setGroupingMode(mode)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
-                  groupingMode === mode
-                    ? (mode === 'cumulative' ? 'bg-pink-600 text-white border-pink-600' : 'bg-violet-600 text-white border-violet-600')
-                    : 'text-gray-300 border-white/10 hover:border-violet-500'
-                }`}
-                style={groupingMode !== mode ? { background: 'rgba(255,255,255,0.06)' } : {}}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <GroupingModeToggle groupingMode={groupingMode} setGroupingMode={setGroupingMode} />
         </Row>
 
         {useMergeRules && (
@@ -1538,6 +982,7 @@ export default function Backtest() {
               toggleRule={toggleMergeRule} toggleException={toggleMergeException} toggleAllRules={toggleAllMergeRules}
               excCloseFilters={excCloseFilters} setExcCloseFilter={setExcCloseFilter}
               levelOverrides={levelOverrides} setLevelOverride={setLevelOverride}
+              requiredConditions={mergeRequiredConditions} toggleRequiredCondition={toggleMergeRequiredCondition}
             />
           </Row>
         )}
@@ -1559,6 +1004,7 @@ export default function Backtest() {
               toggleRule={toggleCumulativeRule} toggleException={toggleCumulativeException} toggleAllRules={toggleAllCumulativeRules}
               excCloseFilters={cumExcCloseFilters} setExcCloseFilter={setCumExcCloseFilter}
               levelOverrides={cumLevelOverrides} setLevelOverride={setCumLevelOverride}
+              requiredConditions={cumulativeRequiredConditions} toggleRequiredCondition={toggleCumulativeRequiredCondition}
             />
           </Row>
         )}

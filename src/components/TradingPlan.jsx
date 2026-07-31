@@ -1227,14 +1227,14 @@ export const TradingPlanDiagram = ({ data, intrabarEvents }) => {
                         <tr>
                           {data.referenceLevels.rows[0].map((val, i) => (
                             <td key={`ref-0-${i}`} className="bg-green-100 text-[13px] font-mono font-bold text-center px-3 py-1.5 text-green-900">
-                              {val !== null ? formatPrice(val) : ''}
+                              {val !== null ? formatPrice(val) : '—'}
                             </td>
                           ))}
                         </tr>
                         <tr>
                           {data.referenceLevels.rows[1].map((val, i) => (
                             <td key={`ref-1-${i}`} className="bg-green-100 text-[13px] font-mono font-bold text-center px-3 py-1.5 text-green-900">
-                              {val !== null ? formatPrice(val) : ''}
+                              {val !== null ? formatPrice(val) : '—'}
                             </td>
                           ))}
                         </tr>

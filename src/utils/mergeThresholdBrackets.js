@@ -24,6 +24,30 @@ export const DEFAULT_DYNAMIC_BRACKETS = [
 
 export const bracketLabel = (b) => (b.max == null ? `> ${b.min}` : `${b.min} – ${b.max}`);
 
+// OG's own dynamic bracket layout — 5-wide bands up to 50, then 10-wide bands
+// beyond that (deliberately different shape from the normal threshold's
+// 12-row table; keyed on the OG ROW's own high-low range, not abs_range —
+// see cumulative_merge_service.py). Shared by Backtest.jsx, Execute.jsx, and
+// CumulativeTesting.jsx.
+export const DEFAULT_OG_DYNAMIC_BRACKETS = [
+  { min: 0,   max: 5   },
+  { min: 5,   max: 10  },
+  { min: 10,  max: 15  },
+  { min: 15,  max: 20  },
+  { min: 20,  max: 25  },
+  { min: 25,  max: 30  },
+  { min: 30,  max: 35  },
+  { min: 35,  max: 40  },
+  { min: 40,  max: 45  },
+  { min: 45,  max: 50  },
+  { min: 50,  max: 60  },
+  { min: 60,  max: 70  },
+  { min: 70,  max: 80  },
+  { min: 80,  max: 90  },
+  { min: 90,  max: 100 },
+  { min: 100, max: null },
+].map(b => ({ ...b, pct: null }));
+
 export const RC_CLOSE_LEVELS = [
   { value: 'RC_14_60',  label: 'Close > RC 14.6%' },
   { value: 'RC_23_60',  label: 'Close > RC 23.6%' },
