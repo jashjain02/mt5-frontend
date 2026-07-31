@@ -722,6 +722,10 @@ class ApiService {
   async getOpenPositions(accountId) {
     return this.request(`/execute/positions?account_id=${accountId}`, { method: 'GET' });
   }
+
+  async getActiveTrades() {
+    return this.request('/execute/active-trades', { method: 'GET' });
+  }
 }
 
 export const api = new ApiService();

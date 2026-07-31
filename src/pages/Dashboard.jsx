@@ -50,6 +50,7 @@ import NumberOfInstances from '../components/NumberOfInstances';
 import MergeRules from '../components/MergeRules';
 import Backtest from '../components/Backtest';
 import Execute from '../components/Execute';
+import TradesTab from '../components/TradesTab';
 import TradeJournal from '../components/TradeJournal';
 import Settings from '../components/Settings';
 
@@ -113,6 +114,7 @@ const TAB_SUBTITLES = {
   'number-of-instances': 'Check how often each rule fires',
   backtest:        'Test trading strategies with historical market data',
   execute:         'Run live strategies on your MT5 account',
+  trades:          'Active positions and trade history, live, across all accounts and timeframes',
   journal:         'Complete trade history and performance analytics',
 };
 
@@ -346,6 +348,7 @@ const Dashboard = ({ onLogout }) => {
     { id: 'number-of-instances', label: 'Number of Instances', icon: Hash },
     { id: 'backtest',      label: 'Backtest',      icon: TestTube2 },
     { id: 'execute',       label: 'Execute',       icon: Zap },
+    { id: 'trades',        label: 'Trades',        icon: Activity },
     { id: 'journal',       label: 'Trade Journal', icon: BookOpen },
     { id: 'settings',      label: 'Settings',      icon: SettingsIcon },
   ];
@@ -364,6 +367,7 @@ const Dashboard = ({ onLogout }) => {
       case 'number-of-instances': return <NumberOfInstances />;
       case 'backtest':      return <Backtest />;
       case 'execute':       return <Execute />;
+      case 'trades':        return <TradesTab />;
       case 'journal':       return <TradeJournal />;
       case 'settings':      return <Settings />;
       default:              return <DashboardContent />;
@@ -514,6 +518,7 @@ const Dashboard = ({ onLogout }) => {
 const DashboardContent = () => {
   const [dashboardData, setDashboardData] = useState(null);
   const [trades, setTrades] = useState([]);
+  const [activeTradesCount, setActiveTradesCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -562,11 +567,28 @@ const DashboardContent = () => {
       }
     };
 
+    // The "Active Trades" KPI is deliberately sourced from the same real
+    // active-trades endpoint the Trades tab uses (`api.getActiveTrades()`),
+    // not from `trades`/dummyTrades above — those still drive the separate
+    // "Trade Logs" recent-history widget below and are left untouched.
+    const fetchActiveTradesCount = async () => {
+      try {
+        const response = await api.getActiveTrades();
+        if (!mounted) return;
+        setActiveTradesCount(response?.count ?? (response?.trades?.length || 0));
+      } catch (err) {
+        if (!mounted) return;
+        console.error('Failed to load active trades count:', err);
+      }
+    };
+
     fetchDashboardData();
     fetchTrades();
+    fetchActiveTradesCount();
     const interval = setInterval(() => {
       fetchDashboardData();
       fetchTrades();
+      fetchActiveTradesCount();
     }, 5000);
 
     return () => {
@@ -616,7 +638,7 @@ const DashboardContent = () => {
     },
     {
       label: 'Active Trades',
-      value: String(trades.length),
+      value: String(activeTradesCount),
       sub: 'Live positions',
       positive: true,
       icon: Activity,
