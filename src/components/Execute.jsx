@@ -849,10 +849,18 @@ export default function Execute() {
             const isSelected = exec.executor_id === selectedId;
             const openTrade  = exec.open_trade;
             return (
-              <button
+              <div
                 key={exec.executor_id}
+                role="button"
+                tabIndex={0}
                 onClick={() => setSelectedId(exec.executor_id)}
-                className={`w-full text-left rounded-xl border p-3 transition-all duration-150 ${
+                onKeyDown={e => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelectedId(exec.executor_id);
+                  }
+                }}
+                className={`w-full text-left rounded-xl border p-3 transition-all duration-150 cursor-pointer ${
                   isSelected
                     ? 'border-accent/50 bg-accent/[0.06]'
                     : 'border-white/[0.07] bg-white/[0.02] hover:border-white/[0.12]'
@@ -898,7 +906,7 @@ export default function Execute() {
                     {exec.status === 'running' ? 'Waiting for signal…' : exec.status === 'error' ? exec.error_detail : 'Stopped'}
                   </div>
                 )}
-              </button>
+              </div>
             );
           })}
         </div>
