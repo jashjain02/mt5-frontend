@@ -10,7 +10,7 @@ import { transformApiDataToTradingPlan } from '../utils/tradingPlanTransformer';
 // carries the correct, chain-anchor-recomputed plan-bar values. Avoids the
 // separate getCalculatedValues fetch, which returns the plan bar's own stale
 // individually-stored row whenever that bar was itself part of a merge chain.
-function buildApiRecordFromBarDetail(bd) {
+function buildApiRecordFromBarDetail(bd, timeframe) {
   if (!bd) return null;
 
   // Condition sequencing — which rule's breakdown to reflect on the Trading
@@ -30,6 +30,7 @@ function buildApiRecordFromBarDetail(bd) {
     : seqEntry?.trigger_price ?? null;
 
   return {
+    timeframe: timeframe || 'H1',
     timestamp_broker_formatted: bd.plan_bar_ts,
     high: bd.high ?? null, low: bd.low ?? null,
     close: bd.prev_close,
@@ -174,7 +175,7 @@ export default function BatchTradingPlanModal({
     // was itself part of a merge chain.
     if (barDetail) {
       setLoading(false);
-      setPlanData(transformApiDataToTradingPlan(buildApiRecordFromBarDetail(barDetail)));
+      setPlanData(transformApiDataToTradingPlan(buildApiRecordFromBarDetail(barDetail, timeframe)));
       return;
     }
 
