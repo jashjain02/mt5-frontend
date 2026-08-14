@@ -593,26 +593,63 @@ class ApiService {
     });
   }
 
+  async getBacktestSessions(options = {}) {
+    const params = new URLSearchParams();
+    if (options.symbol)    params.append('symbol',    options.symbol);
+    if (options.timeframe) params.append('timeframe', options.timeframe);
+    if (options.limit)     params.append('limit',     options.limit);
+    return this.request(`/backtest/sessions?${params.toString()}`, {
+      method: 'GET',
+    });
+  }
+
+  async getBacktestSession(sessionId) {
+    return this.request(`/backtest/session/${sessionId}`, {
+      method: 'GET',
+    });
+  }
+
+  async deleteBacktestSession(sessionId) {
+    return this.request(`/backtest/session/${sessionId}`, {
+      method: 'DELETE',
+    });
+  }
+
   // Returns a Blob (the .xlsx file) — bypasses `request()` since that helper
   // always calls response.json(), which would fail on a binary response.
+  //
+  // Note: `payload` includes the full backtest result (trades/deals/journal,
+  // uncapped) re-uploaded alongside the request params, so this POST body
+  // grows with backtest duration/timeframe and is subject to the reverse
+  // proxy's client_max_body_size (see backend/infrastructure/linux/nginx.conf).
   async exportBacktestExcel(payload) {
     const token = this.getToken();
-    const response = await fetch(`${this.baseUrl}/backtest/export`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token && { Authorization: `Bearer ${token}` }),
-      },
-      body: JSON.stringify(payload),
-    });
+    let response;
+    try {
+      response = await fetch(`${this.baseUrl}/backtest/export`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token && { Authorization: `Bearer ${token}` }),
+        },
+        body: JSON.stringify(payload),
+      });
+    } catch (error) {
+      // Actual network error (server unreachable, connection reset, CORS, etc.)
+      console.error('Export fetch error:', error);
+      throw { status: 0, message: 'Network error — check your connection and try again.' };
+    }
 
     if (!response.ok) {
-      let message = 'Export failed';
+      if (response.status === 413) {
+        throw { status: 413, message: 'This export is too large — try a shorter date range or a larger timeframe.' };
+      }
+      let message = response.status >= 500 ? 'Server error while building the export.' : 'Export failed';
       try {
         const data = await response.json();
         const detail = data.detail;
         message = Array.isArray(detail) ? detail.map(e => e.msg || JSON.stringify(e)).join('; ') : (detail || message);
-      } catch { /* response wasn't JSON */ }
+      } catch { /* response wasn't JSON (e.g. a proxy error page) */ }
       throw { status: response.status, message };
     }
 

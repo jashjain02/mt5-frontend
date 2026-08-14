@@ -503,6 +503,7 @@ export default function Execute() {
     mergeDynamicBrackets, setMergeDynamicBrackets,
     excCloseFilters, setExcCloseFilter,
     levelOverrides, setLevelOverride,
+    excMinAbsRange, setExcMinAbsRangeValue,
     mergeRequiredConditions, toggleMergeRequiredCondition,
     toggleMergeRule, toggleMergeException, toggleAllMergeRules,
     selectedCumulativeRules, setSelectedCumulativeRules,
@@ -512,6 +513,7 @@ export default function Execute() {
     cumulativeDynamicBrackets, setCumulativeDynamicBrackets,
     cumExcCloseFilters, setCumExcCloseFilter,
     cumLevelOverrides, setCumLevelOverride,
+    cumExcMinAbsRange, setCumExcMinAbsRangeValue,
     cumulativeRequiredConditions, toggleCumulativeRequiredCondition,
     ogPct, setOgPct, ogThresholdMode, setOgThresholdMode, ogDynamicBrackets, setOgDynamicBrackets,
     toggleCumulativeRule, toggleCumulativeException, toggleAllCumulativeRules,
@@ -793,6 +795,7 @@ export default function Execute() {
                       toggleRule={toggleMergeRule} toggleException={toggleMergeException} toggleAllRules={toggleAllMergeRules}
                       excCloseFilters={excCloseFilters} setExcCloseFilter={setExcCloseFilter}
                       levelOverrides={levelOverrides} setLevelOverride={setLevelOverride}
+                      excMinAbsRange={excMinAbsRange} setExcMinAbsRangeValue={setExcMinAbsRangeValue}
                       requiredConditions={mergeRequiredConditions} toggleRequiredCondition={toggleMergeRequiredCondition}
                     />
                   )}
@@ -814,6 +817,7 @@ export default function Execute() {
                         toggleRule={toggleCumulativeRule} toggleException={toggleCumulativeException} toggleAllRules={toggleAllCumulativeRules}
                         excCloseFilters={cumExcCloseFilters} setExcCloseFilter={setCumExcCloseFilter}
                         levelOverrides={cumLevelOverrides} setLevelOverride={setCumLevelOverride}
+                        excMinAbsRange={cumExcMinAbsRange} setExcMinAbsRangeValue={setCumExcMinAbsRangeValue}
                         requiredConditions={cumulativeRequiredConditions} toggleRequiredCondition={toggleCumulativeRequiredCondition}
                       />
                     </>

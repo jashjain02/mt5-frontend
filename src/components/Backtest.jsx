@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import {
   ChevronDown, Play, Square, Clock, Info,
   TrendingUp, TrendingDown, Zap, BookOpen, BarChart2, Download,
+  RefreshCw, Trash2,
 } from 'lucide-react';
 import {
   ResponsiveContainer, LineChart, Line, AreaChart, Area,
@@ -549,6 +550,7 @@ export default function Backtest() {
     mergeDynamicBrackets, setMergeDynamicBrackets,
     excCloseFilters, setExcCloseFilters, setExcCloseFilter,
     levelOverrides, setLevelOverrides, setLevelOverride,
+    excMinAbsRange, setExcMinAbsRange, setExcMinAbsRangeValue,
     mergeRequiredConditions, toggleMergeRequiredCondition,
     toggleMergeRule, toggleMergeException, toggleAllMergeRules,
     selectedCumulativeRules, setSelectedCumulativeRules,
@@ -558,6 +560,7 @@ export default function Backtest() {
     cumulativeDynamicBrackets, setCumulativeDynamicBrackets,
     cumExcCloseFilters, setCumExcCloseFilters, setCumExcCloseFilter,
     cumLevelOverrides, setCumLevelOverrides, setCumLevelOverride,
+    cumExcMinAbsRange, setCumExcMinAbsRange, setCumExcMinAbsRangeValue,
     cumulativeRequiredConditions, toggleCumulativeRequiredCondition,
     ogPct, setOgPct, ogThresholdMode, setOgThresholdMode, ogDynamicBrackets, setOgDynamicBrackets,
     toggleCumulativeRule, toggleCumulativeException, toggleAllCumulativeRules,
@@ -574,6 +577,8 @@ export default function Backtest() {
   const [exportError, setExportError] = useState(null);
   const [savingDefault,     setSavingDefault]     = useState(false);
   const [saveDefaultNotice, setSaveDefaultNotice] = useState(null);
+  const [sessions,       setSessions]       = useState([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
 
   const timerRef = useRef(null);
   const abortRef = useRef(false);
@@ -622,6 +627,7 @@ export default function Backtest() {
             if (cfg.merge.dynamicBrackets) setMergeDynamicBrackets(cfg.merge.dynamicBrackets);
             if (cfg.merge.excCloseFilters) setExcCloseFilters(cfg.merge.excCloseFilters);
             if (cfg.merge.levelOverrides) setLevelOverrides(cfg.merge.levelOverrides);
+            if (cfg.merge.excMinAbsRange) setExcMinAbsRange(cfg.merge.excMinAbsRange);
           }
           if (cfg.cumulative) {
             if (cfg.cumulative.threshold) setCumulativeThreshold(cfg.cumulative.threshold);
@@ -632,6 +638,7 @@ export default function Backtest() {
             if (cfg.cumulative.ogDynamicBrackets) setOgDynamicBrackets(cfg.cumulative.ogDynamicBrackets);
             if (cfg.cumulative.excCloseFilters) setCumExcCloseFilters(cfg.cumulative.excCloseFilters);
             if (cfg.cumulative.levelOverrides) setCumLevelOverrides(cfg.cumulative.levelOverrides);
+            if (cfg.cumulative.excMinAbsRange) setCumExcMinAbsRange(cfg.cumulative.excMinAbsRange);
           }
         }
 
@@ -760,7 +767,49 @@ export default function Backtest() {
     { key: 'graph',    label: 'Graph' },
     { key: 'agents',   label: 'Agents' },
     { key: 'journal',  label: 'Journal' },
+    { key: 'history',  label: 'History' },
   ];
+
+  // ── Session history ────────────────────────────────────────────────────────
+  const loadHistory = async () => {
+    setLoadingHistory(true);
+    try {
+      const resp = await api.getBacktestSessions({});
+      if (resp?.success) setSessions(resp.sessions || []);
+    } catch (e) {
+      // silent
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
+
+  const handleHistoryTab = () => {
+    setActiveSubTab('history');
+    loadHistory();
+  };
+
+  const handleLoadHistorySession = async (s) => {
+    try {
+      const resp = await api.getBacktestSession(s.session_id);
+      if (resp?.success && resp.result) {
+        setResults(resp.result);
+        setError(null);
+        setActiveSubTab('overview');
+      }
+    } catch (e) {
+      // silent
+    }
+  };
+
+  const handleDeleteSession = async (sid, e) => {
+    e.stopPropagation();
+    try {
+      await api.deleteBacktestSession(sid);
+      setSessions(prev => prev.filter(s => s.session_id !== sid));
+    } catch (err) {
+      // silent
+    }
+  };
 
   const renderContent = () => {
     // Loading state
@@ -771,6 +820,89 @@ export default function Backtest() {
           <p className="text-sm text-text-muted">
             Running backtest on <span className="text-text-base font-medium">{symbol}</span> ({timeframe})…
           </p>
+        </div>
+      );
+    }
+
+    // History tab — reachable regardless of whether a result is currently loaded
+    if (activeSubTab === 'history') {
+      return (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-text-muted">Past backtest runs</p>
+            <button
+              onClick={loadHistory}
+              disabled={loadingHistory}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-text-muted hover:text-text-base rounded-lg border border-white/[0.08] bg-white/[0.04] transition-all"
+            >
+              <RefreshCw size={12} className={loadingHistory ? 'animate-spin' : ''} />
+              Refresh
+            </button>
+          </div>
+
+          {loadingHistory ? (
+            <div className="p-8 text-center text-text-dim text-sm">Loading history…</div>
+          ) : sessions.length === 0 ? (
+            <div className="p-8 text-center text-text-dim text-sm rounded-xl border border-white/[0.08] bg-white/[0.02]">
+              No past backtest runs found.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {sessions.map(s => (
+                <div
+                  key={s.session_id}
+                  className="rounded-xl border border-white/[0.08] bg-white/[0.04] p-4 flex items-start justify-between gap-4 transition-all cursor-pointer hover:bg-white/[0.06]"
+                  onClick={() => handleLoadHistorySession(s)}
+                >
+                  <div className="space-y-1.5 flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono text-sm font-bold text-text-base">
+                        {s.symbol} / {s.timeframe}
+                      </span>
+                      <span className="text-xs text-text-dim">{s.strategy}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                        s.status === 'complete' ? 'text-emerald-300 bg-emerald-500/15' : 'text-red-400 bg-red-500/15'
+                      }`}>
+                        {s.status}
+                      </span>
+                    </div>
+                    <div className="text-xs text-text-dim">
+                      {s.start_date?.slice(0, 10)} → {s.end_date?.slice(0, 10)}
+                    </div>
+                    <div className="flex items-center gap-3 flex-wrap text-xs text-text-muted">
+                      {s.net_profit != null && (
+                        <span className={s.net_profit >= 0 ? 'text-green-400' : 'text-red-400'}>
+                          Net P&L: {s.net_profit >= 0 ? '+' : ''}{s.net_profit.toFixed(2)}
+                        </span>
+                      )}
+                      {s.total_trades != null && <span>{s.total_trades} trades</span>}
+                      {s.win_rate != null && <span>{s.win_rate}% win rate</span>}
+                      {s.profit_factor != null && <span>PF {s.profit_factor}</span>}
+                    </div>
+                    <div className="text-xs text-text-dim">
+                      {s.created_at && new Date(s.created_at).toLocaleString()}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 flex-shrink-0" onClick={e => e.stopPropagation()}>
+                    <button
+                      onClick={() => handleLoadHistorySession(s)}
+                      className="px-3 py-1.5 bg-accent hover:brightness-110 text-navy-900 text-xs font-medium rounded-lg transition-all"
+                    >
+                      Load Results
+                    </button>
+                    <button
+                      onClick={(e) => handleDeleteSession(s.session_id, e)}
+                      className="p-1.5 text-text-dim hover:text-red-400 rounded-lg bg-white/[0.04] transition-all"
+                      title="Delete session"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       );
     }
@@ -982,6 +1114,7 @@ export default function Backtest() {
               toggleRule={toggleMergeRule} toggleException={toggleMergeException} toggleAllRules={toggleAllMergeRules}
               excCloseFilters={excCloseFilters} setExcCloseFilter={setExcCloseFilter}
               levelOverrides={levelOverrides} setLevelOverride={setLevelOverride}
+              excMinAbsRange={excMinAbsRange} setExcMinAbsRangeValue={setExcMinAbsRangeValue}
               requiredConditions={mergeRequiredConditions} toggleRequiredCondition={toggleMergeRequiredCondition}
             />
           </Row>
@@ -1004,6 +1137,7 @@ export default function Backtest() {
               toggleRule={toggleCumulativeRule} toggleException={toggleCumulativeException} toggleAllRules={toggleAllCumulativeRules}
               excCloseFilters={cumExcCloseFilters} setExcCloseFilter={setCumExcCloseFilter}
               levelOverrides={cumLevelOverrides} setLevelOverride={setCumLevelOverride}
+              excMinAbsRange={cumExcMinAbsRange} setExcMinAbsRangeValue={setCumExcMinAbsRangeValue}
               requiredConditions={cumulativeRequiredConditions} toggleRequiredCondition={toggleCumulativeRequiredCondition}
             />
           </Row>
@@ -1020,7 +1154,7 @@ export default function Backtest() {
             {TABS.map(({ key, label }) => (
               <SubTab key={key} label={label}
                 active={activeSubTab === key}
-                onClick={() => !isRunning && setActiveSubTab(key)} />
+                onClick={() => !isRunning && (key === 'history' ? handleHistoryTab() : setActiveSubTab(key))} />
             ))}
           </div>
 

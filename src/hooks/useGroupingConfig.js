@@ -25,6 +25,7 @@ export default function useGroupingConfig() {
   const [mergeDynamicBrackets, setMergeDynamicBrackets] = useState(() => DEFAULT_DYNAMIC_BRACKETS.map(b => ({ ...b })));
   const [excCloseFilters, setExcCloseFilters] = useState({});  // {excId: levelName}
   const [levelOverrides, setLevelOverrides] = useState({});    // {excId: {varName: newLevelSuffix}} — test-run-only
+  const [excMinAbsRange, setExcMinAbsRange] = useState({});    // {excId: minAbsRangeThreshold} — test-run-only
   const [mergeRequiredConditions, setMergeRequiredConditions] = useState(() => new Set(['station', 'new_extreme', 'd_pat']));
 
   // ── Cumulative state — fully independent from Merge Rules' own selection,
@@ -36,6 +37,7 @@ export default function useGroupingConfig() {
   const [cumulativeDynamicBrackets, setCumulativeDynamicBrackets] = useState(() => DEFAULT_DYNAMIC_BRACKETS.map(b => ({ ...b })));
   const [cumExcCloseFilters, setCumExcCloseFilters] = useState({});
   const [cumLevelOverrides, setCumLevelOverrides] = useState({});
+  const [cumExcMinAbsRange, setCumExcMinAbsRange] = useState({});
   const [cumulativeRequiredConditions, setCumulativeRequiredConditions] = useState(() => new Set(['station', 'new_extreme', 'd_pat']));
   const [ogPct, setOgPct] = useState('20');            // fixed-mode OG % (High and Low share one value)
   const [ogThresholdMode, setOgThresholdMode] = useState('fixed'); // 'fixed' | 'dynamic'
@@ -70,6 +72,14 @@ export default function useGroupingConfig() {
       const next = { ...prev };
       if (level) next[excId] = level;
       else delete next[excId];
+      return next;
+    });
+  };
+  const setExcMinAbsRangeValue = (excId, value) => {
+    setExcMinAbsRange(prev => {
+      const next = { ...prev };
+      if (value === '' || value == null) delete next[excId];
+      else next[excId] = parseFloat(value);
       return next;
     });
   };
@@ -147,6 +157,14 @@ export default function useGroupingConfig() {
       return next;
     });
   };
+  const setCumExcMinAbsRangeValue = (excId, value) => {
+    setCumExcMinAbsRange(prev => {
+      const next = { ...prev };
+      if (value === '' || value == null) delete next[excId];
+      else next[excId] = parseFloat(value);
+      return next;
+    });
+  };
   const setCumLevelOverride = (excId, varName, newLevel) => {
     setCumLevelOverrides(prev => {
       const next = { ...prev };
@@ -181,6 +199,7 @@ export default function useGroupingConfig() {
       dynamicBrackets: mergeDynamicBrackets,
       excCloseFilters,
       levelOverrides,
+      excMinAbsRange,
     },
     cumulative: {
       selectedRules: Array.from(selectedCumulativeRules),
@@ -191,6 +210,7 @@ export default function useGroupingConfig() {
       ogPct, ogThresholdMode, ogDynamicBrackets,
       excCloseFilters: cumExcCloseFilters,
       levelOverrides: cumLevelOverrides,
+      excMinAbsRange: cumExcMinAbsRange,
     },
   });
 
@@ -266,6 +286,7 @@ export default function useGroupingConfig() {
           : null,
         merge_exception_close_filters: Object.keys(excCloseFilters).length > 0 ? excCloseFilters : null,
         merge_level_overrides: Object.keys(levelOverrides).length > 0 ? levelOverrides : null,
+        merge_exception_min_abs_range: Object.keys(excMinAbsRange).length > 0 ? excMinAbsRange : null,
         // Only send merge_required_conditions if not all 3 are selected; null = all 3 (today's default behavior)
         merge_required_conditions: mergeRequiredConditions.size === 3 ? null : Array.from(mergeRequiredConditions),
       }),
@@ -284,6 +305,7 @@ export default function useGroupingConfig() {
           : null,
         cumulative_exception_close_filters: Object.keys(cumExcCloseFilters).length > 0 ? cumExcCloseFilters : null,
         cumulative_level_overrides: Object.keys(cumLevelOverrides).length > 0 ? cumLevelOverrides : null,
+        cumulative_exception_min_abs_range: Object.keys(cumExcMinAbsRange).length > 0 ? cumExcMinAbsRange : null,
         // Only send cumulative_required_conditions if not all 3 are selected; null = all 3 (today's default behavior)
         cumulative_required_conditions: cumulativeRequiredConditions.size === 3 ? null : Array.from(cumulativeRequiredConditions),
       }),
@@ -302,6 +324,7 @@ export default function useGroupingConfig() {
     mergeDynamicBrackets, setMergeDynamicBrackets,
     excCloseFilters, setExcCloseFilters, setExcCloseFilter,
     levelOverrides, setLevelOverrides, setLevelOverride,
+    excMinAbsRange, setExcMinAbsRange, setExcMinAbsRangeValue,
     mergeRequiredConditions, setMergeRequiredConditions,
     toggleMergeRule, toggleMergeException, toggleAllMergeRules, toggleMergeRequiredCondition,
 
@@ -312,6 +335,7 @@ export default function useGroupingConfig() {
     cumulativeDynamicBrackets, setCumulativeDynamicBrackets,
     cumExcCloseFilters, setCumExcCloseFilters, setCumExcCloseFilter,
     cumLevelOverrides, setCumLevelOverrides, setCumLevelOverride,
+    cumExcMinAbsRange, setCumExcMinAbsRange, setCumExcMinAbsRangeValue,
     cumulativeRequiredConditions, setCumulativeRequiredConditions,
     ogPct, setOgPct, ogThresholdMode, setOgThresholdMode, ogDynamicBrackets, setOgDynamicBrackets,
     toggleCumulativeRule, toggleCumulativeException, toggleAllCumulativeRules, toggleCumulativeRequiredCondition,

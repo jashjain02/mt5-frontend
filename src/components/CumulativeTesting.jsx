@@ -128,6 +128,7 @@ export default function CumulativeTesting() {
   const [selectedExceptions, setSelectedExceptions] = useState(new Set());
   const [excCloseFilters,    setExcCloseFilters]    = useState({});
   const [levelOverrides,     setLevelOverrides]     = useState({});
+  const [excMinAbsRange,     setExcMinAbsRange]     = useState({});  // {excId: minAbsRangeThreshold} — test-run-only
 
   // ── Run state ──────────────────────────────────────────────────────────────
   const [running,   setRunning]   = useState(false);
@@ -201,6 +202,11 @@ export default function CumulativeTesting() {
         excIds.forEach(id => delete next[id]);
         return next;
       });
+      setExcMinAbsRange(prev => {
+        const next = { ...prev };
+        excIds.forEach(id => delete next[id]);
+        return next;
+      });
     }
   };
   const toggleException = (excId) => {
@@ -221,7 +227,20 @@ export default function CumulativeTesting() {
         delete next[excId];
         return next;
       });
+      setExcMinAbsRange(prev => {
+        const next = { ...prev };
+        delete next[excId];
+        return next;
+      });
     }
+  };
+  const setExcMinAbsRangeValue = (excId, value) => {
+    setExcMinAbsRange(prev => {
+      const next = { ...prev };
+      if (value === '' || value == null) delete next[excId];
+      else next[excId] = parseFloat(value);
+      return next;
+    });
   };
   const setExcCloseFilter = (excId, level) => {
     setExcCloseFilters(prev => {
@@ -257,6 +276,7 @@ export default function CumulativeTesting() {
       setSelectedExceptions(new Set());
       setExcCloseFilters({});
       setLevelOverrides({});
+      setExcMinAbsRange({});
     } else {
       setSelectedRules(new Set(dbRules.map(r => r.id)));
       setSelectedExceptions(new Set(dbRules.flatMap(r => (r.exceptions || []).map(e => e.id))));
@@ -312,6 +332,7 @@ export default function CumulativeTesting() {
 
       const activeFilters = Object.keys(excCloseFilters).length > 0 ? excCloseFilters : null;
       const activeLevelOverrides = Object.keys(levelOverrides).length > 0 ? levelOverrides : null;
+      const activeMinAbsRange = Object.keys(excMinAbsRange).length > 0 ? excMinAbsRange : null;
 
       const ogDynamicBufferBrackets = ogThresholdMode === 'dynamic'
         ? ogDynamicBrackets.map(b => ({ min: b.min, max: b.max, pct: Math.round((b.pct ?? 14.6) * 10) / 1000 }))
@@ -335,6 +356,7 @@ export default function CumulativeTesting() {
           : null,
         exception_close_filters:           activeFilters,
         level_overrides:                   activeLevelOverrides,
+        exception_min_abs_range:           activeMinAbsRange,
         // Only send required_conditions if not all 3 are selected; null = all 3 (today's default behavior)
         required_conditions:     requiredConditions.size === 3 ? null : Array.from(requiredConditions),
       });
@@ -825,6 +847,20 @@ export default function CumulativeTesting() {
                                           <option key={opt.value} value={opt.value}>{opt.label}</option>
                                         ))}
                                       </select>
+                                    )}
+                                    {excChecked && (
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        step="0.1"
+                                        value={excMinAbsRange[exc.id] ?? ''}
+                                        onClick={e => e.stopPropagation()}
+                                        onChange={e => { e.stopPropagation(); setExcMinAbsRangeValue(exc.id, e.target.value); }}
+                                        placeholder="Min Abs Range"
+                                        title="Only fire this exception when prev_abs_range is above this value"
+                                        className="text-xs rounded-md px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-pink-500 w-28 placeholder:text-gray-500"
+                                        style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)', color: '#d1d5db' }}
+                                      />
                                     )}
                                   </div>
                                   {excChecked && levelSlots.length > 0 && (

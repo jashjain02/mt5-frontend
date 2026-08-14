@@ -56,21 +56,28 @@ function ExceptionRow({
   const isEditing = editingId === exc.id;
   const [closeFilter, setCloseFilter] = useState(exc.close_filter || '');
   const [levelOverrides, setLevelOverrides] = useState(exc.level_overrides || {});
+  const [minAbsRangeThreshold, setMinAbsRangeThreshold] = useState(
+    exc.min_abs_range_threshold ?? ''
+  );
 
   // Reset the draft to the saved values every time this exception's editor opens
   useEffect(() => {
     if (isEditing) {
       setCloseFilter(exc.close_filter || '');
       setLevelOverrides(exc.level_overrides || {});
+      setMinAbsRangeThreshold(exc.min_abs_range_threshold ?? '');
     }
-  }, [isEditing, exc.close_filter, exc.level_overrides]);
+  }, [isEditing, exc.close_filter, exc.level_overrides, exc.min_abs_range_threshold]);
 
   const closeLevelOptions = parentDirection === 'ABOVE' ? RC_CLOSE_LEVELS
     : parentDirection === 'BELOW' ? FC_CLOSE_LEVELS
     : [];
   const levelSlots = exc.level_slots || [];
-  const canOverride = closeLevelOptions.length > 0 || levelSlots.length > 0;
-  const hasSavedOverride = !!exc.close_filter || Object.keys(exc.level_overrides || {}).length > 0;
+  // Every exception can carry an abs-range threshold, regardless of direction/level slots.
+  const canOverride = true;
+  const hasSavedOverride = !!exc.close_filter
+    || Object.keys(exc.level_overrides || {}).length > 0
+    || exc.min_abs_range_threshold != null;
 
   return (
     <div className={`rounded ${exc.is_enabled ? 'bg-gray-800/40' : 'bg-gray-900/30 opacity-60'}`}>
@@ -134,6 +141,18 @@ function ExceptionRow({
               </select>
             </div>
           ))}
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-gray-500 w-28 shrink-0">Min Abs Range</span>
+            <input
+              type="number"
+              min="0"
+              step="0.1"
+              value={minAbsRangeThreshold}
+              onChange={e => setMinAbsRangeThreshold(e.target.value)}
+              placeholder="No threshold (always active)"
+              className="text-xs rounded px-1.5 py-1 bg-gray-900 border border-gray-700 text-white w-48 placeholder:text-gray-600"
+            />
+          </div>
           <div className="flex items-center gap-2 justify-end pt-1">
             <button
               onClick={() => onEditToggle(null)}
@@ -142,7 +161,11 @@ function ExceptionRow({
               Cancel
             </button>
             <button
-              onClick={() => onSaveOverride(exc.id, { close_filter: closeFilter || null, level_overrides: levelOverrides })}
+              onClick={() => onSaveOverride(exc.id, {
+                close_filter: closeFilter || null,
+                level_overrides: levelOverrides,
+                min_abs_range_threshold: minAbsRangeThreshold === '' ? null : parseFloat(minAbsRangeThreshold),
+              })}
               disabled={savingOverride === exc.id}
               className="text-xs px-3 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50"
             >

@@ -12,6 +12,7 @@ export default function RuleSelectionPanel({
   toggleRule, toggleException, toggleAllRules,
   excCloseFilters, setExcCloseFilter,
   levelOverrides, setLevelOverride,
+  excMinAbsRange, setExcMinAbsRangeValue,
   requiredConditions, toggleRequiredCondition,
 }) {
   const totalExceptions = rules.reduce((n, r) => n + (r.exceptions?.length || 0), 0);
@@ -240,6 +241,20 @@ export default function RuleSelectionPanel({
                                 <option key={opt.value} value={opt.value}>{opt.label}</option>
                               ))}
                             </select>
+                          )}
+                          {excChecked && (
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.1"
+                              value={excMinAbsRange[exc.id] ?? ''}
+                              onClick={e => e.stopPropagation()}
+                              onChange={e => { e.stopPropagation(); setExcMinAbsRangeValue(exc.id, e.target.value); }}
+                              placeholder="Min Abs Range"
+                              title="Only fire this exception when prev_abs_range is above this value"
+                              className="text-xs rounded-md px-1.5 py-0.5 focus:outline-none focus:ring-1 focus:ring-violet-500 w-28 placeholder:text-gray-500"
+                              style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)', color: '#d1d5db' }}
+                            />
                           )}
                         </div>
                         {excChecked && levelSlots.length > 0 && (
