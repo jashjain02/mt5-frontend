@@ -264,6 +264,10 @@ export const transformApiDataToTradingPlan = (apiRecord) => {
       jgd: apiRecord.jgd,
       jwd: apiRecord.jwd,
       d_pat: apiRecord.d_pat,
+      // ATR merge method only (Plain Backtesting) — undefined for every
+      // other source, so the diagram's ATR info badge stays hidden elsewhere.
+      atrMultiplier: apiRecord.atrMultiplier,
+      atrThreshold: apiRecord.atrThreshold,
     },
 
     // Middle section values

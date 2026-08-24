@@ -67,7 +67,19 @@ const PlanTable = ({ barPlan, truncated, symbol, timeframe }) => {
                         </span>
                       : row.is_merged
                         ? <span className="text-xs font-semibold px-1.5 py-0.5 rounded bg-indigo-400/10 text-indigo-300">MERGED</span>
-                        : <span className="text-xs text-text-dim">—</span>}
+                        : row.bar_details?.[0]?.merge_decision != null
+                          ? <span
+                              className={`text-xs font-semibold px-1.5 py-0.5 rounded ${
+                                row.bar_details[0].merge_decision === 'MERGE'
+                                  ? 'bg-emerald-400/10 text-emerald-300' : 'bg-gray-400/10 text-gray-300'
+                              }`}
+                              title={row.bar_details[0].merge_method === 'atr'
+                                ? `ATR(${row.bar_details[0].atr_period})=${n(row.bar_details[0].atr_value)} × ${row.bar_details[0].atr_multiplier} = threshold ${n(row.bar_details[0].atr_threshold)}`
+                                : undefined}
+                            >
+                              {row.bar_details[0].merge_decision}
+                            </span>
+                          : <span className="text-xs text-text-dim">—</span>}
                   </td>
                   <td className="px-3 py-2">
                     {fired

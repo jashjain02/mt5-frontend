@@ -964,6 +964,29 @@ export const TradingPlanDiagram = ({ data, intrabarEvents }) => {
                     <span>
                       {data.formingBarTimestamp ? `${data.formingBarTimestamp.slice(11, 16)}` : ''} {data.timeframe} TRADING PLAN
                     </span>
+                    {/* ATR merge method info — Plain Backtesting only.
+                        calculatedValues.atr is undefined for every other
+                        source (live Trading Plan, Merge Testing, Cumulative
+                        Testing, Number of Instances, Executor Dashboard), so
+                        this stays hidden everywhere else. */}
+                    {data.calculatedValues?.atr != null && (
+                      <span
+                        style={{
+                          background: 'rgba(0,0,0,0.15)',
+                          color: '#1c1917',
+                          fontSize: '10px',
+                          fontWeight: 700,
+                          letterSpacing: '0.02em',
+                          padding: '2px 7px',
+                          borderRadius: '4px',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        ATR: {Number(data.calculatedValues.atr).toFixed(2)}
+                        {data.calculatedValues.atrMultiplier != null && ` × ${data.calculatedValues.atrMultiplier}`}
+                        {data.calculatedValues.atrThreshold != null && ` = Threshold: ${Number(data.calculatedValues.atrThreshold).toFixed(2)}`}
+                      </span>
+                    )}
                     {data.merged && (
                       <span
                         title={

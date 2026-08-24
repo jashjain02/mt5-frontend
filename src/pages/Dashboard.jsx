@@ -22,6 +22,7 @@ import {
   Bell,
   Zap,
   TestTube2,
+  Beaker,
   BookOpen,
   Hash,
   Layers,
@@ -49,6 +50,7 @@ import CumulativeTesting from '../components/CumulativeTesting';
 import NumberOfInstances from '../components/NumberOfInstances';
 import MergeRules from '../components/MergeRules';
 import Backtest from '../components/Backtest';
+import PlainBacktest from '../components/PlainBacktest';
 import Execute from '../components/Execute';
 import TradesTab from '../components/TradesTab';
 import TradeJournal from '../components/TradeJournal';
@@ -113,6 +115,7 @@ const TAB_SUBTITLES = {
   'merge-testing': 'Test merge rule configurations',
   'number-of-instances': 'Check how often each rule fires',
   backtest:        'Test trading strategies with historical market data',
+  'plain-backtest': 'Backtest with a single range-based merge threshold',
   execute:         'Run live strategies on your MT5 account',
   trades:          'Active positions and trade history, live, across all accounts and timeframes',
   journal:         'Complete trade history and performance analytics',
@@ -347,6 +350,7 @@ const Dashboard = ({ onLogout }) => {
     { id: 'cumulative',    label: 'Cumulative',   icon: Layers },
     { id: 'number-of-instances', label: 'Number of Instances', icon: Hash },
     { id: 'backtest',      label: 'Backtest',      icon: TestTube2 },
+    { id: 'plain-backtest', label: 'Plain Backtesting', icon: Beaker },
     { id: 'execute',       label: 'Execute',       icon: Zap },
     { id: 'trades',        label: 'Trades',        icon: Activity },
     { id: 'journal',       label: 'Trade Journal', icon: BookOpen },
@@ -366,6 +370,7 @@ const Dashboard = ({ onLogout }) => {
       case 'cumulative':    return <CumulativeTesting />;
       case 'number-of-instances': return <NumberOfInstances />;
       case 'backtest':      return <Backtest />;
+      case 'plain-backtest': return <PlainBacktest />;
       case 'execute':       return <Execute />;
       case 'trades':        return <TradesTab />;
       case 'journal':       return <TradeJournal />;
